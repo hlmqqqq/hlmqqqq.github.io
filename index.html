@@ -719,6 +719,10 @@ body.ep-open #btnSend{display:none!important}
 #app-chat .bubble.img .live-tag{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-size:.6rem;line-height:1.5}
 @keyframes livePulse{0%{transform:scale(1)}100%{transform:scale(1.05)}}
 #app-chat .bubble.img .mimg.live{animation:livePulse 3.2s ease-in-out infinite alternate}
+#imgView{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:14px}
+#imgView.on{display:flex}
+#imgView img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:10px}
+#imgView .iv-tip{position:absolute;bottom:22px;left:0;right:0;text-align:center;color:rgba(255,255,255,.6);font-size:.8rem}
 #app-chat .bubble.img .mimg{display:block;max-width:112px;max-height:140px;width:auto;height:auto;object-fit:contain;border-radius:8px}
 #app-chat .bubble.img .burn-card{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;background:linear-gradient(135deg,#fff3ec,#ffe7dc);border:1px solid rgba(226,120,80,.25)}
 #app-chat .bubble.img .burn-card .bi{font-size:1.1rem;line-height:1}
@@ -4649,17 +4653,19 @@ async function snapSave(force) {
 /* ------- 动图长期保存：原文件单独放进浏览器数据库，缩略图只负责占位 ------- */
 const GIF_MEM = new Map();
 function gifKey(id) { return 'gs_' + id; }
-function isGifData(s) { return typeof s === 'string' && /^data:image\/gif/i.test(s); }
+function isGifData(s) { return typeof s === 'string' && /^data:image\/(gif|webp|apng)/i.test(s); }
 function stkItemsAll() {
   const a = [];
   try { (state.stickers || []).forEach(x => { if (x) a.push(x); }); } catch (e) {}
   try { (state.stickerPacks || []).forEach(p => ((p && p.items) || []).forEach(x => { if (x) a.push(x); })); } catch (e) {}
   return a;
 }
+const __gifSaved = {};
 function gifPersist(id, src) {
   if (!id || !isGifData(src)) return;
-  if (GIF_MEM.get(id) === src) return;
+  if (GIF_MEM.get(id) === src) { __gifSaved[id] = 1; return; }
   GIF_MEM.set(id, src);
+  __gifSaved[id] = 1;
   try { kvSet(gifKey(id), src); } catch (e) {}
 }
 function gifPersistAll() { try { stkItemsAll().forEach(x => { if (x && x.gif && isGifData(x.src)) gifPersist(x.id, x.src); }); } catch (e) {} }
@@ -4699,7 +4705,12 @@ function stkAni(x) {
   try { if (x && x.gif) return true; } catch (e) {}
   try { return guessFrameCount(stkSrc(x)) > 1; } catch (e) { return false; }
 }
-function stkSrc(x) { return (x && (x.src || x.thumb)) || ''; }
+function stkSrc(x) {
+  if (!x) return '';
+  const src = x.src || x.thumb || '';
+  if (!src) return '';
+  return animUrl(mediaSrc(src));
+}
 /* 所有能用上的表情：我收藏的单个表情 + 每个合辑（专辑）里的表情，按 src 去重 */
 function allStickerItems() {
   const out = [], seen = {};
@@ -4770,7 +4781,11 @@ function slimState(st) {
   try {
     const shrink = x => {
       if (!x || !x.src) return;
-      if (x.gif) { if (x.thumb) x.src = ''; return; }   /* 动图原文件另存数据库，这里只留缩略占位 */
+      if (x.gif) {
+        /* 动图：只有原文件确实进了数据库/内存，才允许只留缩略占位，否则保留原文件（宁可占空间也不能变成静图） */
+        if (x.id && (GIF_MEM.has(x.id) || __gifSaved[x.id])) { if (x.thumb) x.src = ''; }
+        return;
+      }
       if (x.src.length <= 60000) return;
       if (x.thumb) x.src = x.thumb;
     };
@@ -5734,7 +5749,7 @@ function msgHTML(m) {
     const items = (m.fwdItems || []).slice(0, 4);
     inner = `<div class="fwdcard" data-fwdrec="${m.id}"><div class="fwd-hd">${esc(m.fwdTitle || '聊天记录')}</div><div class="fwd-bd">${items.map(i => `<div class="fwd-i"><b>${esc(i.nm || '')}</b><span>${esc(i.tx || '')}</span></div>`).join('')}</div><div class="fwd-ft">聊天记录</div></div>`;
   } else if (m.kind === 'sticker') {
-    inner = `<img class="stkim" src="${esc(animUrl(mediaSrc(m.img)))}" alt="" loading="lazy" decoding="async">`;
+    inner = `<img class="stkim" src="${esc(animUrl(mediaSrc(m.img)))}" alt="" decoding="async">`;
   } else if (m.kind === 'burn' && m.burnMode === 'inline') {
     inner = m.burned
       ? `<span class="btxt blt done">已经看过</span>`
@@ -5756,7 +5771,7 @@ function msgHTML(m) {
     const _dur = m.dur ? `<span class="mvid-dur">${fmtDur(m.dur)}</span>` : '';
     inner = `<div class="mvidbox" data-vidplay="${m.id}">${_box}<span class="mvid-tags"><i></i>${_plat}</span><span class="mvid-play">▶</span>${_dur}${(m.vtitle || m.text) ? `<span class="mvidcap">${esc(m.vtitle || m.text)}</span>` : ''}</div>`;
   } else if (m.img) {
-    inner = `<img class="mimg${m.live ? ' live' : ''}" src="${animUrl(mediaSrc(m.img))}" alt="" loading="lazy" decoding="async">${m.live ? '<span class="live-tag">动态</span>' : ''}`;
+    inner = `<img class="mimg${m.live ? ' live' : ''}" src="${animUrl(mediaSrc(m.img))}" alt="" decoding="async">${m.live ? '<span class="live-tag">动态</span>' : ''}`;
   } else {
   inner += `<span class="btxt">${esc(m.text)}</span>`;
   }
@@ -5912,6 +5927,33 @@ function renderChat(forceBottom) {
   requestAnimationFrame(function(){ alignChatLayout(); });
   setTimeout(alignChatLayout, 220);
 }
+/* 点图看大图：原图完整播放（动图、动图表情都按原文件播一整遍） */
+function openImgView(url) {
+  try {
+    if (!url) return;
+    let v = document.getElementById('imgView');
+    if (!v) {
+      v = document.createElement('div');
+      v.id = 'imgView';
+      v.innerHTML = '<img alt=""><div class="iv-tip">点任意位置关闭</div>';
+      document.body.appendChild(v);
+      v.addEventListener('click', function () { v.classList.remove('on'); const im = v.querySelector('img'); if (im) im.src = ''; });
+    }
+    const im = v.querySelector('img');
+    im.src = url;
+    v.classList.add('on');
+  } catch (e) {}
+}
+document.addEventListener('click', function (e) {
+  try {
+    if (typeof selMode !== 'undefined' && selMode) return;
+    const im = e.target && e.target.closest ? e.target.closest('#msgs img.stkim, #msgs img.mimg, #mdMsgs img') : null;
+    if (!im) return;
+    if (!im.src) return;
+    e.preventDefault(); e.stopPropagation();
+    openImgView(im.src);
+  } catch (er) {}
+}, true);
 /* ---------- 长按多选 · 批量删除 ---------- */
 let selMode = false;
 const selIds = new Set();
@@ -6839,9 +6881,11 @@ function fixImgMime(src) {
     if (typeof src !== 'string' || src.indexOf('data:') !== 0) return src;
     const comma = src.indexOf(',');
     if (comma < 0) return src;
-    if (/^data:image\/(gif|png|jpe?g|webp)/i.test(src.slice(0, comma))) return src;
+    const decl = ((src.slice(0, comma).match(/^data:([^;]+)/) || [])[1] || '').toLowerCase().replace('image/jpg', 'image/jpeg');
     const m = sniffImgMime(dataUrlBytes(src));
     if (!m) return src;
+    if (decl === m) return src;
+    /* 声明是 jpeg 但字节其实是 gif 这种也要纠正，否则动画认不出来 */
     return 'data:' + m + ';base64,' + src.slice(comma + 1);
   } catch (e) { return src; }
 }
@@ -7194,10 +7238,19 @@ function openPlusSheet() {
         } catch (e) { toast('视频读取失败'); }
       });
     } else if (act === 'livemsg') {
-      pickFile('image/*', async f => {
+      /* 允许选视频：实况照片的“动”那部分网页只能通过视频拿到，图片通道永远只有静止一帧 */
+      pickFile('image/*,video/*', async f => {
         try {
+          if (f.type && f.type.indexOf('video/') === 0) {
+            if (f.size > 22 * 1024 * 1024) { toast('视频太大，选 20MB 以内的'); return; }
+            closeSheet(); pushVideoMessage(await readAsDataURL(f)); return;
+          }
           const src = await imgForSend(f, 900);
+          const frames = guessFrameCount(src);
           closeSheet(); pushImageMessage(src, true);
+          if (frames <= 1 && (/heic|heif/i.test(f.type || '') || f.size > 0)) {
+            if (frames <= 1) toast('这张是实况照片／静态图，网页只能拿到静止那一帧；想让它动就选视频或存成 GIF');
+          }
         } catch (e) { toast('照片读取失败'); }
       });
     } else if (act === 'camera') {
@@ -19361,7 +19414,7 @@ function openPostComposer(priv) {
       let packs = [];
       try { packs = stickerPacks(); } catch (e) { packs = []; }
       const groups = [{ name: '我的表情', items: (state.stickers || []) }].concat(packs.map(pp => ({ name: pp.name || '合辑', items: (pp.items || []) })));
-      const html = groups.filter(g => (g.items || []).some(it => it && it.src)).map((g, gi) => `<div class="stk-sec-h">${esc(g.name)}</div><div class="ep-stks">${(g.items || []).map((it, ii) => it && it.src ? `<button class="ep-stk" data-shact="usesk:${gi}:${ii}"><img src="${esc(it.src)}" alt=""></button>` : '').join('')}</div>`).join('') || '<div class="stk-empty">表情库里还没有表情，先去「我 → 表情」里加</div>';
+      const html = groups.filter(g => (g.items || []).some(it => it && it.src)).map((g, gi) => `<div class="stk-sec-h">${esc(g.name)}</div><div class="ep-stks">${(g.items || []).map((it, ii) => it && it.src ? `<button class="ep-stk" data-shact="usesk:${gi}:${ii}"><img src="${esc(animUrl(mediaSrc(it.src)))}" alt=""></button>` : '').join('')}</div>`).join('') || '<div class="stk-empty">表情库里还没有表情，先去「我 → 表情」里加</div>';
       openSheet(`<div class="sh-h">加表情</div><div class="sh-sub" style="font-size:.82rem;color:var(--ink3);margin:0 4px 10px;line-height:1.5">和聊天用的是同一批表情包，发出去只占一张位置</div><div style="max-height:52vh;overflow:auto;padding:0 2px">${html}</div><button class="btn ghost wide" data-shact="back">返回</button>`, a2 => {
         if (a2 && a2.indexOf('usesk:') === 0) {
           const parts = a2.slice(7).split(':');
@@ -22198,7 +22251,7 @@ function animUrl(src) {
     const arr = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     const url = URL.createObjectURL(new Blob([arr], { type: mime }));
-    if (__aniCache.size > 80) { const k0 = __aniCache.keys().next().value; try { URL.revokeObjectURL(__aniCache.get(k0)); } catch (e) {} __aniCache.delete(k0); }
+    if (__aniCache.size > 240) { const k0 = __aniCache.keys().next().value; __aniCache.delete(k0); }
     __aniCache.set(src, url);
     return url;
   } catch (e) { return src; }
@@ -24330,7 +24383,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u153';
+window.__BUILD = '1233u155';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
