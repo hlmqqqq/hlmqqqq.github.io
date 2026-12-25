@@ -22300,6 +22300,7 @@ const __gifPlayed = new WeakMap();
 let __gifLive = 0;
 async function animateGif(img) {
   try {
+    if (true) return;   /* canvas 逐帧播放会在 iPhone 上把 WebContent 拖崩（Safari 报“重复出现问题”），先停用 */
     if (!img) return;
     const __rec = __gifPlayed.get(img);
     if (__rec) {
@@ -24494,7 +24495,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u159';
+window.__BUILD = '1233u160';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
