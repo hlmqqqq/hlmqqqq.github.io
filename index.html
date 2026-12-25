@@ -5749,7 +5749,7 @@ function msgHTML(m) {
     const items = (m.fwdItems || []).slice(0, 4);
     inner = `<div class="fwdcard" data-fwdrec="${m.id}"><div class="fwd-hd">${esc(m.fwdTitle || '聊天记录')}</div><div class="fwd-bd">${items.map(i => `<div class="fwd-i"><b>${esc(i.nm || '')}</b><span>${esc(i.tx || '')}</span></div>`).join('')}</div><div class="fwd-ft">聊天记录</div></div>`;
   } else if (m.kind === 'sticker') {
-    inner = `<img class="stkim" src="${esc(animUrl(mediaSrc(m.img)))}" alt="" decoding="async">`;
+    inner = `<img class="stkim" src="${esc(animUrl(mediaSrc(m.img)))}" alt="">`;
   } else if (m.kind === 'burn' && m.burnMode === 'inline') {
     inner = m.burned
       ? `<span class="btxt blt done">已经看过</span>`
@@ -22242,18 +22242,21 @@ function animUrl(src) {
     if (typeof src !== 'string' || src.indexOf('data:') !== 0) return src;
     src = fixImgMime(src);
     if (!/^data:image\/(gif|webp|apng)/i.test(src)) return src;
-    const hit = __aniCache.get(src); if (hit) return hit;
-    const comma = src.indexOf(',');
-    if (comma < 0) return src;
-    const head = src.slice(0, comma), body = src.slice(comma + 1);
-    const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/gif';
-    const bin = atob(body);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([arr], { type: mime }));
-    if (__aniCache.size > 240) { const k0 = __aniCache.keys().next().value; __aniCache.delete(k0); }
-    __aniCache.set(src, url);
-    return url;
+    /* iOS 只对 data: 的动图自动播放，blob: 反而会被当静帧（长按还会出现“播放动画”）；
+       只有特别大的才退回 blob，免得占内存 */
+    if (src.length > 9 * 1024 * 1024) {
+      const hit = __aniCache.get(src); if (hit) return hit;
+      const comma = src.indexOf(','); if (comma < 0) return src;
+      const head = src.slice(0, comma), body = src.slice(comma + 1);
+      const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/gif';
+      const bin = atob(body);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([arr], { type: mime }));
+      __aniCache.set(src, url);
+      return url;
+    }
+    return src;
   } catch (e) { return src; }
 }
 function mediaSrc(v) {
@@ -24383,7 +24386,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u155';
+window.__BUILD = '1233u156';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
