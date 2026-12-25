@@ -14653,6 +14653,62 @@ function renderDyMood(arr) {
   box.innerHTML = '<div class="dms-grid" data-dycal="1">' + dyMoodCells(arr, dySide, 26) + '</div>'
     + '<div class="dy-mfoot">这个月 ' + total + ' 篇</div>';
 }
+var DY_PAGE_CAP = 520;   /* 一页大约能容纳的字数，写满了才翻页 */
+function dyEntryW(x) {
+  var t = String(x.title || '').length * 1.2 + String(x.text || '').length;
+  return t + (x.imgs || []).length * 180 + 56;
+}
+function dyCompose(arr) {
+  var pages = [], cur = null, curKey = '';
+  (arr || []).forEach(function (x) {
+    var d = new Date(x.t || 0);
+    var k = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    var w = dyEntryW(x);
+    if (!cur || k !== curKey || cur.w + w > DY_PAGE_CAP) {
+      var sameDay = !!cur && k === curKey;
+      cur = { date: d, key: k, items: [], w: 0, continued: sameDay };
+      pages.push(cur);
+      curKey = k;
+    }
+    cur.items.push(x); cur.w += w;
+  });
+  return pages;
+}
+function dyEntryHtml(x) {
+  var d = new Date(x.t || 0);
+  var hh = ('0' + d.getHours()).slice(-2), mi = ('0' + d.getMinutes()).slice(-2);
+  var imgs = (x.imgs || []).length ? '<div class="dy-imgs">' + (x.imgs || []).map(function (u) { return '<img src="' + u + '" alt="">'; }).join('') + '</div>' : '';
+  return '<div class="dy-ent" data-ent="' + x.id + '">'
+    + '<div class="dy-esl"><i class="dy-et">' + hh + ':' + mi + '</i>' + (function () {
+      var m = dyMoodFind(x, dySide);
+      return m ? '<span class="dy-mch">' + dyMoodSvg(m, 16) + '<em>' + esc(m.name || '') + '</em></span>' : '';
+    })() + (x.auto ? '<span class="dy-auto">他写的</span>' : '') + (x.peekedByPeer ? '<span class="dy-auto">他翻过这页</span>' : '')
+    + '<button class="dy-more" data-dygoto="' + x.id + '" aria-label="编辑这篇">···</button></div>'
+    + (x.title ? '<div class="dy-pt">' + esc(x.title) + '</div>' : '')
+    + (x.text ? '<div class="dy-b">' + esc(x.text) + '</div>' : '')
+    + imgs
+    + (function () {
+      var notes = x.notes || [];
+      var list = notes.length ? '<div class="dy-notes">' + notes.map(function (n) {
+        var nt = new Date(n.t || 0);
+        var nts = ('0' + nt.getHours()).slice(-2) + ':' + ('0' + nt.getMinutes()).slice(-2);
+        return '<div class="dy-note' + (n.by === 'mine' ? ' mine' : '') + '"><em>' + (n.by === 'mine' ? '我' : '他') + '</em><span>' + esc(n.text) + '</span><i class="dy-nt">' + nts + '</i></div>';
+      }).join('') + '</div>' : '';
+      var btn = dySide === 'peer' ? '<button class="dy-nbtn" data-dynote="' + x.id + '">＋ 留言</button>' : '';
+      return list + btn;
+    })()
+    + '</div>';
+}
+function dyDayPageHtml(p, i, n) {
+  var d = p.date;
+  var wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+  var ds = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + wk + (p.continued ? ' · 续' : '');
+  return '<div class="dy-page dy-day" data-did="' + p.items[0].id + '">'
+    + '<div class="dy-ph"><span class="dy-pd">' + ds + '</span><span class="dy-auto">' + p.items.length + ' 条</span></div>'
+    + '<div class="dy-daybody">' + p.items.map(dyEntryHtml).join('') + '</div>'
+    + '<div class="dy-pf">' + i + ' / ' + n + '</div>'
+    + '</div>';
+}
 function dyPageHtml(x, i, n) {
   var d = new Date(x.t || 0);
   var wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
@@ -14983,12 +15039,13 @@ function renderDiary() {
       dyGoto(0, false); dyRestart = 0;
       return;
     }
-    book.innerHTML = '<div class="dy-track">' + mfront + srt.map(function (x, i) { return dyPageHtml(x, i + 1, srt.length); }).join('') + '</div>';
+    var pages = dyCompose(srt);
+    book.innerHTML = '<div class="dy-track">' + mfront + pages.map(function (pg, i) { return dyDayPageHtml(pg, i + 1, pages.length); }).join('') + '</div>';
     renderDyMood(srt);
     var tgt = null;
     try { tgt = book.__target; book.__target = null; } catch (e) {}
     var idx = 0;
-    if (tgt) { srt.forEach(function (x, i) { if (x.id === tgt) idx = i + 1; }); }
+    if (tgt) { pages.forEach(function (pg, i) { if (pg.items.some(function (x) { return x.id === tgt; })) idx = i + 1; }); }
     dyGoto(idx, false);
     dyRestart = 0;
   } catch (e) {}
@@ -15176,17 +15233,25 @@ function axDiaryNote(entryId, force) {
   try {
     ensureDiary();
     if (state.settings.dyNoteOn === false) return null;
-    if (!force && dyNoteCountToday() >= 2) return null;
+    if (!force && dyNoteCountToday() >= 4) return null;
     var arr = state.diary.mine || [];
     var e = arr.filter(function (x) { return x.id === entryId; })[0];
     if (!e) return null;
     e.notes = e.notes || [];
-    if (e.notes.filter(function (n) { return n.by === 'peer'; }).length >= 3) return null;
-    var c = axPickNoteCard(); if (!c) return null;
-    e.notes.push({ id: uid(), by: 'peer', text: c.text, t: Date.now() });
+    if (e.notes.filter(function (n) { return n.by === 'peer'; }).length >= 5) return null;
+    /* 一条留言可以拼好几张字卡，想说的话多就多拼一点 */
+    var list = [], nWant = rndInt(1, 3);
+    for (var i2 = 0; i2 < nWant; i2++) {
+      var cc = axPickNoteCard(); if (!cc) break;
+      if (list.indexOf(cc.text) >= 0) continue;
+      list.push(cc.text);
+    }
+    if (!list.length) return null;
+    var txt = joinCardsText(list);
+    e.notes.push({ id: uid(), by: 'peer', text: txt, t: Date.now() });
     dyNoteBump(); save();
     try { if (curApp === 'diary') renderDiary(); } catch (er) {}
-    return c.text;
+    return txt;
   } catch (e2) { return null; }
 }
 function openDyNoteInput(id) {
@@ -24005,7 +24070,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u138';
+window.__BUILD = '1233u140';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
@@ -24664,6 +24729,15 @@ document.addEventListener('click', function (e) {
 .dy-top{display:flex;align-items:center;gap:8px}
 .dy-d{font-size:.66rem;color:#B4AA93;letter-spacing:.07em}
 .dy-more{margin-left:auto;border:0;background:transparent;color:#B4AA93;font-size:15px;line-height:1;padding:2px 2px}
+.dy-day .dy-ph{margin-bottom:14px}
+.dy-daybody{display:block}
+.dy-ent{padding:0 0 16px;margin-bottom:16px;border-bottom:1px dashed rgba(0,0,0,.09)}
+.dy-ent:last-child{border-bottom:0;margin-bottom:0;padding-bottom:4px}
+.dy-esl{display:flex;align-items:center;gap:7px;margin:0 0 8px}
+.dy-et{font-style:normal;font-size:.66rem;letter-spacing:.1em;color:#A79E8B}
+[data-theme="dark"] .dy-et{color:#8E8674}
+.dy-ent .dy-notes{margin-top:12px}
+[data-theme="dark"] .dy-ent{border-bottom-color:rgba(255,255,255,.14)}
 .dy-t{font-size:.94rem;font-weight:600;margin:5px 0 5px;color:var(--ink)}
 .dy-b{font-size:.83rem;color:var(--ink2);line-height:1.72;white-space:pre-wrap;word-break:break-word}
 .dy-imgs{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
@@ -24719,6 +24793,7 @@ document.addEventListener('click', function (e) {
 [data-theme="dark"] .dy-auto{border-color:rgba(255,255,255,.14)}
 .dy-pt{font-size:.98rem;font-weight:600;margin:0 0 8px;color:var(--ink)}
 .dy-pf{position:absolute;left:20px;bottom:12px;font-size:.64rem;color:#C4BB9F;letter-spacing:.1em}
+.dy-day .dy-pf{position:static;left:auto;bottom:auto;margin:14px 0 0;text-align:left}
 .dy-blank{display:flex;flex-direction:column;justify-content:center;align-items:center}
 .dve-del{border:0;background:transparent;color:#C4574F;font-size:.76rem;padding:6px 4px}
 .dy-notes{margin-top:16px;padding-top:10px;border-top:1px dashed rgba(0,0,0,.14)}
