@@ -23413,6 +23413,14 @@ function startSplash() {
     setTimeout(() => { try { sp.remove(); } catch (e) {} }, 220);
   };
   gate.addEventListener('click', enter);
+  /* 死保险：动画再卡，按钮也一定会出来，最多等 2.6 秒 */
+  try {
+    window.__spGateT1 = setTimeout(function () { try { sp.classList.add('gateOn'); } catch (e) {} }, 2600);
+    window.__spGateT2 = setTimeout(function () {
+      try { sp.classList.add('gateOn'); } catch (e) {}
+      try { if (window.__bootSplash) { window.__bootSplash.remove(); window.__bootSplash = null; } } catch (e) {}
+    }, 4200);
+  } catch (e) {}
   if (!cv || !cv.getContext) return;
 
   const dpr = Math.min(1.5, window.devicePixelRatio || 1);
@@ -23442,8 +23450,17 @@ function startSplash() {
   const easeIn = t => t * t;
 
   const hideSeed = () => { try { const sd = document.getElementById('spSeed'); if (sd) sd.style.display = 'none'; } catch (e) {} try { if (window.__bootSplash) { window.__bootSplash.remove(); window.__bootSplash = null; } } catch (e) {} };
+  let lastFrameTs = 0, lagHits = 0;
   const frame = (now) => {
     if (entered || done) return;
+    if (lastFrameTs && now - lastFrameTs > 400) { lagHits++; } else if (lastFrameTs) { lagHits = 0; }
+    lastFrameTs = now;
+    if (lagHits >= 2) {
+      /* 帧率垮了（启动在占主线程），别再让动画挡路 */
+      try { sp.classList.add('gateOn'); } catch (e) {}
+      done = true; try { cancelAnimationFrame(raf); } catch (e) {}
+      return;
+    }
     if (!startAt) { startAt = now - Math.min(140, Math.max(0, performance.now() - (window.__bootT0 || performance.now()))); if (window.__bootT0) startAt = window.__bootT0; clearBand(H); try { frame(now); } catch (e) {} hideSeed(); return; }
     const t = now - startAt;
     if (t < 0) { raf = requestAnimationFrame(frame); return; }
@@ -24133,7 +24150,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u144';
+window.__BUILD = '1233u145';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
