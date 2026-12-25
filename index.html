@@ -2315,6 +2315,16 @@ body.locked #lockScr{pointer-events:auto}
 #lockScr textarea::placeholder{color:rgba(255,255,255,.35)}
 #lockScr .lk-btn{width:100%;margin-top:10px;padding:13px;border-radius:14px;border:0;background:#F2F4F7;color:#14161A;font-size:.9rem;font-weight:600;font-family:inherit}
 #lockScr .lk-think{display:none;font-size:.82rem;color:rgba(255,255,255,.5);margin-top:14px;letter-spacing:.08em}
+#lockScr.night .lk-ico{cursor:pointer;transition:box-shadow .3s,border-color .3s}
+#lockScr.night.pleading .lk-ico{border-color:rgba(255,255,255,.4);box-shadow:0 0 0 6px rgba(255,255,255,.06)}
+.lk-plead{display:none;width:min(88vw,360px);margin:2px 0 6px}
+#lockScr.night.pleading .lk-plead{display:block}
+#lockScr.night.pleading #lkPlead textarea{display:block;min-height:60px;font-size:.88rem}
+#lockScr.night.pleading #lkPlead .lk-btn{display:block;padding:11px;font-size:.9rem}
+.lkp-t{font-size:.76rem;color:rgba(255,255,255,.42);letter-spacing:.14em;margin:0 0 9px;text-align:center}
+.lkp-quick{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-bottom:10px}
+.lkp-quick button{padding:7px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:rgba(255,255,255,.95);font-size:.8rem;font-family:inherit}
+.lkp-quick button:active{background:rgba(255,255,255,.16)}
 #lockScr.thinking .lk-think{display:block}
 #lockScr.thinking textarea,#lockScr.thinking .lk-btn{opacity:.35;pointer-events:none}
 /* 强制查岗大卡片：人不在聊天页时弹出，不可关闭 */
@@ -4417,10 +4427,16 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
   <div id="lockWarn"><div class="wn" id="lockWarnNum">3</div><div class="wt">他要锁屏了</div></div>
   <div id="lockScr">
     <div class="lk-clock" id="lkClock">00:00</div>
-    <div class="lk-ico"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.4a3.5 3.5 0 0 1 7 0V10"/></svg></div>
+    <div class="lk-ico" id="lkIco"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.4a3.5 3.5 0 0 1 7 0V10"/></svg></div>
     <div class="lk-t" id="lkTitle">屏幕已锁</div>
     <div class="lk-say" id="lkSay"></div>
     <div class="lk-left" id="lkLeftRow">还剩<b id="lkLeft">60</b>秒自动解除</div>
+    <div class="lk-plead" id="lkPlead">
+      <div class="lkp-t">求他放过你</div>
+      <div class="lkp-quick" id="lkpQuick"></div>
+      <textarea id="lkpInp" placeholder="跟他说一句，他一般都会松口…"></textarea>
+      <button class="lk-btn" id="lkpSend">求他了</button>
+    </div>
     <textarea id="lkInp" placeholder="跟他解释…"></textarea>
     <button class="lk-btn" id="lkSend">解释给他听</button>
     <div class="lk-think">他在考虑…</div>
@@ -8455,6 +8471,67 @@ function lockExplain() {
   }, rndInt(1600, 3000));
 }
 document.addEventListener('click', e => { if (e.target.closest('#lkSend')) lockExplain(); });
+/* ===== 夜锁：点锁图标可以求饶，他一般都会松口 ===== */
+const LK_PLEAD_QUICK = ['我睡不着，就再看五分钟', '我错了，别锁我', '今天有点难受，陪我一会儿吧', '下次不敢了，就这一次'];
+let lkPleadTimes = 0;
+function lkPickShortLine(fallback) {
+  try {
+    const arr = axLiveCards().filter(c => c && c.text && c.text.length <= 20);
+    if (arr.length) return arr[rndInt(0, arr.length - 1)].text;
+  } catch (e) {}
+  return fallback[rndInt(0, fallback.length - 1)];
+}
+function lkPleadRenderQuick() {
+  const box = $('#lkpQuick'); if (!box) return;
+  box.innerHTML = LK_PLEAD_QUICK.map(t => '<button data-lkq="' + t.replace(/"/g, '&quot;') + '">' + t + '</button>').join('');
+}
+function lkPleadOpen() {
+  if (!nightLockMode) return;
+  const scr = $('#lockScr'); if (!scr) return;
+  scr.classList.add('pleading');
+  lkPleadRenderQuick();
+  const inp = $('#lkpInp'); if (inp) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 120);
+}
+function lkPleadTry(text) {
+  if (!nightLockMode) return;
+  const v = String(text || '').trim();
+  if (!v) { toast('先跟他说一句'); return; }
+  try { state.messages.push({ id: uid(), from: 'me', mid: null, text: v, t: Date.now(), read: true, quote: null }); save(); } catch (e) {}
+  try { if (curApp === 'chat') renderChat(true); } catch (e) {}
+  const scr = $('#lockScr'); if (scr) scr.classList.add('thinking');
+  const say = $('#lkSay'); if (say) say.textContent = '……';
+  lkPleadTimes++;
+  const pass = lkPleadTimes <= 1 ? 84 : (lkPleadTimes <= 3 ? 62 : 42);
+  setTimeout(function () {
+    try {
+      if (scr) scr.classList.remove('thinking');
+      const ok = Math.random() * 100 < pass;
+      const okPool = ['行吧，这次放过你。', '算了，睡吧，别熬太晚。', '知道了，早点休息。', '就这一次啊。', '闭嘴，睡。', '好，那我看你一眼就去睡。'];
+      const noPool = ['不行。睡觉。', '想得美。', '没得商量。', '再闹就锁久一点。', '不睡就没收手机。'];
+      const reply = ok ? okPool[rndInt(0, okPool.length - 1)] : noPool[rndInt(0, noPool.length - 1)];
+      try { state.messages.push({ id: uid(), from: 'peer', mid: null, text: reply, t: Date.now(), read: true, quote: null }); save(); } catch (e) {}
+      if (ok) {
+        const sc2 = $('#lockScr'); if (sc2) sc2.classList.remove('pleading');
+        const inp2 = $('#lkpInp'); if (inp2) inp2.value = '';
+        lkPleadTimes = 0;
+        endNightLock();
+        toast('他松口了');
+      } else {
+        const s2 = $('#lkSay'); if (s2) s2.textContent = reply;
+      }
+      try { if (curApp === 'chat') renderChat(true); } catch (e) {}
+    } catch (e) {}
+  }, 1500 + Math.random() * 1200);
+}
+document.addEventListener('click', function (e) {
+  if (e.target.closest('#lkIco')) { lkPleadOpen(); return; }
+  const qb = e.target.closest('[data-lkq]');
+  if (qb) { lkPleadTry(qb.getAttribute('data-lkq')); return; }
+  if (e.target.closest('#lkpSend')) {
+    const inp = $('#lkpInp'); lkPleadTry(inp && inp.value);
+    if (inp) inp.value = '';
+  }
+});
 document.addEventListener('click', e => {
   const sh = e.target.closest('#ckbShot');
   if (sh) {
@@ -24150,7 +24227,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u147';
+window.__BUILD = '1233u148';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
