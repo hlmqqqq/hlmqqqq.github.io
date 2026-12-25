@@ -24150,7 +24150,54 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u145';
+window.__BUILD = '1233u146';
+
+/* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
+(function () {
+  try {
+    var FEED = 'https://hlmqqqq.github.io/anxuapp/latest.json';
+    var host = String(location.host || '');
+    var isGH = /hlmqqqq\.github\.io/i.test(host);
+    var isDB = /doubao\.(link|com)$/i.test(host);
+    if (!isGH && !isDB) return;
+    function buildNum(b) { var m = String(b || '').match(/u(\d+)/); return m ? parseInt(m[1], 10) : 0; }
+    function tip(t, ms) {
+      try {
+        var el = document.createElement('div');
+        el.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;padding:9px 16px;border-radius:14px;font:13px/1.35 -apple-system,sans-serif;color:#111;background:rgba(255,255,255,.86);border:1px solid rgba(0,0,0,.08);box-shadow:0 6px 22px rgba(0,0,0,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);max-width:86vw;text-align:center';
+        el.textContent = t;
+        document.body.appendChild(el);
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, ms || 2600);
+      } catch (e) {}
+    }
+    setTimeout(function () {
+      if (!window.fetch) return;
+      fetch(FEED + '?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.build) return;
+          var mine = buildNum(window.__BUILD), theirs = buildNum(d.build);
+          if (theirs <= mine) return;
+          if (isGH) {
+            var target = 'https://hlmqqqq.github.io/anxuapp/' + (d.page || 'u.html');
+            var k = 'axu_auto_' + d.build;
+            var seen = false;
+            try { seen = !!sessionStorage.getItem(k); } catch (e) {}
+            if (!seen) {
+              try { sessionStorage.setItem(k, '1'); } catch (e) {}
+              tip('发现新版，正在自动更新…', 1500);
+              setTimeout(function () { try { location.replace(target + '?t=' + Date.now()); } catch (e) {} }, 1100);
+            } else {
+              tip('内容没刷新出来，下拉刷新或换个浏览器打开一次');
+            }
+          } else if (isDB) {
+            tip('网页已有新版：回豆包重新打开一次就能更新', 3500);
+          }
+        })
+        .catch(function () {});
+    }, 4500);
+  } catch (e) {}
+})();
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
