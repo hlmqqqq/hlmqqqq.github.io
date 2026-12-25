@@ -14663,16 +14663,36 @@ function dyPeerNewMood() {
 function dyPeerPickMood() {
   try {
     var pool = state.diary.moods.peer || (state.diary.moods.peer = []);
-    if (!pool.length) return dyPeerNewMood();
-    var today = new Date().toDateString();
-    var madeToday = pool.some(function (m) { return m.by === 'peer' && m.dayTag === today; });
-    if (!madeToday && Math.random() * 100 < 22) {
-      var m = dyPeerNewMood();
-      if (m) m.dayTag = today;
-      return m;
+    var now = new Date();
+    var today = now.toDateString();
+    /* 一天只用一张心情脸：当天已经有的就复用，第二天再换一张新的 */
+    var got = pool.filter(function (m) { return m.by === 'peer' && m.dayTag === today; })[0];
+    if (got) return got;
+    var recent = pool.filter(function (m) { return m.by === 'peer' && m.dayTag && m.dayTag !== today; }).slice(-10);
+    var usedNames = recent.map(function (m) { return m.name; });
+    var lastM = recent[recent.length - 1] || null;
+    var names = DY_PEER_MOOD_NAMES.filter(function (n) { return usedNames.indexOf(n) < 0; });
+    if (!names.length) names = DY_PEER_MOOD_NAMES.slice();
+    var nm = names[rndInt(0, names.length - 1)];
+    var shapes = DY_SHAPES.filter(function (x) { return !lastM || x !== lastM.shape; });
+    var colors = DY_COLORS.filter(function (x) { return !lastM || x !== lastM.color; });
+    var faces = DY_FACES.filter(function (x) { return !lastM || x !== lastM.face; });
+    var m = {
+      id: uid(), name: nm, t: Date.now(), by: 'peer', dayTag: today,
+      shape: shapes[rndInt(0, shapes.length - 1)] || 'round',
+      color: colors[rndInt(0, colors.length - 1)] || '#F4D89F',
+      face: faces[rndInt(0, faces.length - 1)] || 'smile'
+    };
+    pool.push(m);
+    /* 只清掉旧日的心情，保证今天这张不会被挤掉 */
+    while (pool.length > 40) {
+      var victim = -1;
+      for (var i = 0; i < pool.length; i++) { if (pool[i].dayTag !== today) { victim = i; break; } }
+      if (victim < 0) break;
+      pool.splice(victim, 1);
     }
-    var list = pool.filter(function (x) { return Math.random() < 1; });
-    return list[Math.floor(Math.random() * list.length)];
+    save();
+    return m;
   } catch (e) { return null; }
 }
 function ensureDiary() {
@@ -24495,7 +24515,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u161';
+window.__BUILD = '1233u162';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
