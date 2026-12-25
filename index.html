@@ -15037,12 +15037,17 @@ function axPickDiaryLine(avoid) {
       if (!c.text) return false;
       var t = c.text.trim();
       if (t.length < 8 || t.length > 34) return false;
-      if (/[？?]|吗|要不要|好不好|行不行|别忘了|给我|说实话|拍一|过来|马上|快点|你会看|你会读|你能看见|翻到这里|写给你看|留给你的/.test(t)) return false;
+      if (/[？?]|吗|要不要|好不好|行不行|别忘了|给我|说实话|拍一|过来|马上|快点/.test(t)) return false;
       if (skip.indexOf(t) >= 0) return false;
       return true;
     });
-    var pref = pool.filter(function (c) { return /她|今天|最近|有点|好像|其实|总是|记得/.test(c.text); });
-    if (pref.length) pool = pref;
+    /* 「想说的话」这类分组优先：他更想从里面挑 */
+    var want = pool.filter(function (c) { return /想对你说|想说的话|想说的|真心话|想告诉你/.test(String(c.group || '')) || /你会看|你会读|你能看见|翻到这里|写给你看|留给你的/.test(String(c.text || '')); });
+    if (want.length && Math.random() * 100 < 55) pool = want;
+    else {
+      var pref = pool.filter(function (c) { return /她|今天|最近|有点|好像|其实|总是|记得/.test(c.text); });
+      if (pref.length) pool = pref;
+    }
     if (!pool.length) {
       pool = axLiveCards().filter(function (c) {
         return c.text && c.text.trim().length >= 6 && !/[？?]/.test(c.text);
@@ -15197,9 +15202,9 @@ function axDiaryAdd(text, title) {
     var body = axDiaryDedupe(text);
     var e = { id: uid(), t: Date.now(), title: title || '', text: body, imgs: [], auto: true };
     try { var _pm = dyPeerPickMood(); if (_pm) e.moodId = _pm.id; } catch (er) {}
-    if (Math.random() * 100 < 42) {
-      var _tails = (AX_LINES.tail || []).filter(function (t) { return !/你会看|你会读|你能看见|翻到这里|写给你看|留给你的/.test(t); });
-      var tail = axPickDiaryLine(axPeerDiaryText()) || (_tails.length ? dyPick(_tails) : null);
+    if (Math.random() * 100 < 32) {
+      var _tails = (AX_LINES.tail || []).slice();
+      var tail = (_tails.length ? dyPick(_tails) : null) || axPickDiaryLine(axPeerDiaryText());
       if (tail && e.text.indexOf(tail) < 0) e.text = e.text + '\n\n' + tail;
     }
     state.diary.peer.unshift(e);
@@ -15215,7 +15220,7 @@ function dyAutoDue() {
   try {
     var s = state.settings, next = +s.peerDiaryNext || 0;
     if (!next) {
-      next = Date.now() + rndInt(25, 140) * 60000;   /* 头一篇：25 分钟~2 小时多 */
+      next = Date.now() + rndInt(12, 90) * 60000;   /* 头一篇：12 分钟~1.5 小时 */
       s.peerDiaryNext = next; save();
     }
     return next;
@@ -15226,7 +15231,6 @@ function dyAutoAlert(id, quote) {
     if (document.hidden) return;
     $('#dialog').innerHTML =
       '<div class="dlg-t" style="padding-bottom:8px">他写了今天的日记</div>' +
-      '<div class="dlg-d">「' + esc(quote) + '」</div>' +
       '<div class="dlg-b"><button class="btn ghost" data-dlg="no">待会儿</button><button class="btn solid" data-dlg="ok">去看看</button></div>';
     $('#dialogWrap').classList.add('on');
     $('#dialog').onclick = function (e) {
@@ -15309,7 +15313,12 @@ function dyAutoWrite() {
     if (s.diaryAutoOn === false) return false;
     if (s.blockedByMe || s.blockedByPeer) return false;
     var today = ymdOf(new Date());
-    if (s.peerDiaryDay === today) return false;
+    if (s.peerDiaryDay !== today) { s.peerDiaryDay = today; s.peerDiaryCnt = 0; }
+    if ((+s.peerDiaryCnt || 0) >= 10) {   /* 一天最多十条 */
+      var nxt = new Date(); nxt.setHours(24, rndInt(5, 70), 0, 0);
+      s.peerDiaryNext = nxt.getTime(); save();
+      return false;
+    }
     var line = axPickDiaryLine(axPeerDiaryText());
     if (!line) line = dyPick((AX_LINES && AX_LINES.keep) || []);
     if (!line) return false;
@@ -15329,8 +15338,9 @@ function dyAutoWrite() {
     var e = axDiaryAdd(body, titles[Math.floor(Math.random() * titles.length)]);
     if (!e) return false;
     s.peerDiaryDay = today;
+    s.peerDiaryCnt = (+s.peerDiaryCnt || 0) + 1;
     s.peerDiaryLast = Date.now();
-    s.peerDiaryNext = Date.now() + rndInt(20, 40) * 3600000;   /* 下一篇 20~40 小时后 */
+    s.peerDiaryNext = Date.now() + rndInt(35, 150) * 60000;   /* 下一篇 35 分钟~2.5 小时后，一天能写好几篇 */
     save();
     try { if (curApp === 'diary') renderDiary(); else dyAutoAlert(e.id, line); } catch (er) {}
     return true;
@@ -23771,7 +23781,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u110';
+window.__BUILD = '1233u113';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
