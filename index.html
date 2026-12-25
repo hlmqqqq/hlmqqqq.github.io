@@ -4003,7 +4003,7 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
     <button class="dve-del" id="dveDel" style="display:none">删除这篇</button>
     <span class="dve-cnt" id="dveCnt">0</span>
   </div>
-  <input type="file" id="dveFile" accept="image/*" style="display:none">
+  <input type="file" id="dveFile" accept="image/*" multiple style="display:none">
 </div>
   <section class="app-panel" id="app-data">
     <header class="app-top">
@@ -15356,7 +15356,7 @@ function axDiaryAdd(text, title, imgs) {
   try {
     ensureDiary();
     var body = axDiaryDedupe(text);
-    var e = { id: uid(), t: Date.now(), title: title || '', text: body, imgs: (imgs && imgs.length ? imgs.slice(0, 3) : []), auto: true };
+    var e = { id: uid(), t: Date.now(), title: title || '', text: body, imgs: (imgs && imgs.length ? imgs.slice() : []), auto: true };
     try { var _pm = dyPeerPickMood(); if (_pm) e.moodId = _pm.id; } catch (er) {}
     if (Math.random() * 100 < 32) {
       var _tails = (AX_LINES.tail || []).slice();
@@ -15532,8 +15532,12 @@ function dyAutoWrite() {
     /* 他写日记要带图时，只从「他的收藏」里挑，光图就一张，想放两张会放两张 */
     if (Math.random() * 100 < 42) {
       var _pic = dyPhotoPick(); if (_pic) _imgs.push(_pic);
-      if ((state.peerPhotos || []).length > 1 && Math.random() * 100 < 28) {
-        var _p2 = dyPhotoPick(); if (_p2 && _p2 !== _pic) _imgs.push(_p2);
+      /* 收藏里图多的时候，他也会一次放好几张 */
+      var _ph = state.peerPhotos || [];
+      var _more = Math.min(_ph.length - 1, rndInt(0, 3));
+      for (var _i = 0; _i < _more; _i++) {
+        var _px = dyPhotoPick();
+        if (_px && _imgs.indexOf(_px) < 0) _imgs.push(_px);
       }
     }
     var e = axDiaryAdd(body, titles[Math.floor(Math.random() * titles.length)], _imgs);
@@ -15750,8 +15754,12 @@ try {
   });
   var df = document.getElementById('dveFile');
   if (df) df.addEventListener('change', function () {
-    var f = df.files && df.files[0]; if (!f) return;
-    dyShrink(f, function (u) { dyEditImgs.push(u); renderDveImgs(); dveCount(); });
+    var fs = df.files ? [].slice.call(df.files) : [];
+    if (!fs.length) return;
+    /* 一次可以选好几张，张数不限 */
+    fs.forEach(function (f) {
+      dyShrink(f, function (u) { dyEditImgs.push(u); renderDveImgs(); dveCount(); });
+    });
     try { df.value = ''; } catch (e) {}
   });
 } catch (e) {}
@@ -24079,7 +24087,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u141';
+window.__BUILD = '1233u142';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
