@@ -5734,7 +5734,7 @@ function msgHTML(m) {
     const items = (m.fwdItems || []).slice(0, 4);
     inner = `<div class="fwdcard" data-fwdrec="${m.id}"><div class="fwd-hd">${esc(m.fwdTitle || '聊天记录')}</div><div class="fwd-bd">${items.map(i => `<div class="fwd-i"><b>${esc(i.nm || '')}</b><span>${esc(i.tx || '')}</span></div>`).join('')}</div><div class="fwd-ft">聊天记录</div></div>`;
   } else if (m.kind === 'sticker') {
-    inner = `<img class="stkim" src="${esc(mediaSrc(m.img))}" alt="" loading="lazy" decoding="async">`;
+    inner = `<img class="stkim" src="${esc(animUrl(mediaSrc(m.img)))}" alt="" loading="lazy" decoding="async">`;
   } else if (m.kind === 'burn' && m.burnMode === 'inline') {
     inner = m.burned
       ? `<span class="btxt blt done">已经看过</span>`
@@ -6861,6 +6861,7 @@ function staticStickerTip() {
   __staticTipAt = Date.now();
   try { toast('这张图源文件只有一帧（静态图），发出去不会动'); } catch (e) {}
 }
+let __lastStkAni = false;
 async function fileToSticker(f) {
   const t = f.type || '', nm2 = f.name || '';
   /* 动图（gif / 动态 webp / apng）必须原样保存，过一遍 canvas 就只剩第一帧。
@@ -6884,6 +6885,7 @@ async function fileToSticker(f) {
   }
   if (src.length > 14 * 1024 * 1024) throw new Error('big');
   try { if (isAni && guessFrameCount(src) <= 1) staticStickerTip(); } catch (e) {}
+  __lastStkAni = (guessFrameCount(src) > 1) || /^data:image\/(gif|webp)/i.test(src);
   return src;
 }
 function pushStickerMessage(src) {
@@ -6972,7 +6974,7 @@ function openWatchPick() {
 }
 function openStickerSheet() {
   const list = state.stickers || [];
-  const grid = list.length ? list.map(s2 => `<div class="stk-cell"><img src="${esc(s2.src)}" alt=""><button class="stk-x" data-shact="delstk:${s2.id}">×</button></div>`).join('') : '<div class="stk-empty">还没有表情，点下面添加图片或动图</div>';
+  const grid = list.length ? list.map(s2 => `<div class="stk-cell"><img src="${esc(animUrl(mediaSrc(s2.src)))}" alt=""><button class="stk-x" data-shact="delstk:${s2.id}">×</button></div>`).join('') : '<div class="stk-empty">还没有表情，点下面添加图片或动图</div>';
   openSheet(`<div class="sh-h">我的表情</div>
     <div class="sh-sub" style="font-size:.88rem;color:var(--ink3);margin:0 4px 12px;line-height:1.6">共 ${list.length} 个 · 和聊天表情面板是同一份，这里加删都会同步</div>
     <div class="stk-grid">${grid}</div>
@@ -6986,7 +6988,7 @@ function openStickerSheet() {
           try {
             const src = await fileToSticker(f);
             state.stickers = state.stickers || [];
-            const item = { id: uid(), src, t: Date.now(), gif: /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '') };
+            const item = { id: uid(), src, t: Date.now(), gif: __lastStkAni };
             state.stickers.unshift(item);
             cells.push(`<div class="stk-cell"><img src="${esc(src)}" alt=""><button class="stk-x" data-shact="delstk:${item.id}">×</button></div>`);
             ok++;
@@ -9011,7 +9013,7 @@ function openStickerPack(id, resetScroll) {
         let ok = 0, big = 0, bad = 0;
         p2.items = p2.items || [];
         for (const f of fs) {
-          try { const src = await fileToSticker(f); p2.items.push({ id: 'sk' + Date.now().toString(36) + ok, src, t: Date.now(), gif: /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '') }); ok++; }
+          try { const src = await fileToSticker(f); p2.items.push({ id: 'sk' + Date.now().toString(36) + ok, src, t: Date.now(), gif: __lastStkAni }); ok++; }
           catch (err) { if (err && err.message === 'big') big++; else bad++; }
         }
         save(); try { kvStk(true); } catch (e) {} renderEpane(); openStickerPack(id);
@@ -9092,7 +9094,7 @@ function openStickerList() {
       pickFiles('image/*', async fs => {
         let ok = 0, big = 0;
         for (const f of fs) {
-          try { state.stickers = state.stickers || []; state.stickers.unshift({ id: uid(), src: await fileToSticker(f), t: Date.now(), gif: /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '') }); ok++; }
+          try { state.stickers = state.stickers || []; state.stickers.unshift({ id: uid(), src: await fileToSticker(f), t: Date.now(), gif: __lastStkAni }); ok++; }
           catch (err) { big++; }
         }
         save(); try { kvStk(true); } catch (e) {} try { renderEpane(); } catch (e) {} openStickerList();
@@ -9231,7 +9233,7 @@ document.addEventListener('click', e => {
       let ok = 0, big = 0, bad = 0;
       pack.items = pack.items || [];
       for (const f of fs) {
-        try { const src = await fileToSticker(f); pack.items.push({ id: 'sk' + Date.now().toString(36) + ok, src, nm: (f.name || '').replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').slice(0, 8), t: Date.now(), gif: /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '') }); ok++; }
+        try { const src = await fileToSticker(f); pack.items.push({ id: 'sk' + Date.now().toString(36) + ok, src, nm: (f.name || '').replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').slice(0, 8), t: Date.now(), gif: __lastStkAni }); ok++; }
         catch (err) { if (err && err.message === 'big') big++; else bad++; }
       }
       save(); try { kvStk(true); } catch (e) {} renderEpane();
@@ -9258,7 +9260,7 @@ document.addEventListener('click', e => {
         try {
           const src = await fileToSticker(f);
           state.stickers = state.stickers || [];
-          state.stickers.unshift({ id: uid(), src, t: Date.now(), gif: /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '') });
+          state.stickers.unshift({ id: uid(), src, t: Date.now(), gif: __lastStkAni });
           ok++;
         } catch (err) { if (err && err.message === 'big') big++; else bad++; }
       }
@@ -24323,7 +24325,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u151';
+window.__BUILD = '1233u152';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
