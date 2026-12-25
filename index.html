@@ -14677,7 +14677,7 @@ function dyCompose(arr) {
 function dyEntryHtml(x) {
   var d = new Date(x.t || 0);
   var hh = ('0' + d.getHours()).slice(-2), mi = ('0' + d.getMinutes()).slice(-2);
-  var imgs = (x.imgs || []).length ? '<div class="dy-imgs">' + (x.imgs || []).map(function (u) { return '<img src="' + u + '" alt="">'; }).join('') + '</div>' : '';
+  var imgs = (x.imgs || []).length ? '<div class="dy-imgs">' + (x.imgs || []).map(function (u) { return '<img src="' + u + '" alt="" loading="lazy" decoding="async">'; }).join('') + '</div>' : '';
   return '<div class="dy-ent" data-ent="' + x.id + '">'
     + '<div class="dy-esl"><i class="dy-et">' + hh + ':' + mi + '</i>' + (function () {
       var m = dyMoodFind(x, dySide);
@@ -14699,22 +14699,38 @@ function dyEntryHtml(x) {
     })()
     + '</div>';
 }
-function dyDayPageHtml(p, i, n) {
-  var d = p.date;
+function dyDayPageHtml(pg, i, n) {
+  var d = pg.date;
   var wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
-  var ds = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + wk + (p.continued ? ' · 续' : '');
-  return '<div class="dy-page dy-day" data-did="' + p.items[0].id + '">'
-    + '<div class="dy-ph"><span class="dy-pd">' + ds + '</span><span class="dy-auto">' + p.items.length + ' 条</span></div>'
-    + '<div class="dy-daybody">' + p.items.map(dyEntryHtml).join('') + '</div>'
+  var ds = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + wk + (pg.continued ? ' · 续' : '');
+  /* 先只画页头，正文等她翻到这一页再填，避免一进日记页就卡住 */
+  return '<div class="dy-page dy-day" data-did="' + pg.items[0].id + '" data-dypg="' + (i - 1) + '">'
+    + '<div class="dy-ph"><span class="dy-pd">' + ds + '</span><span class="dy-auto">' + pg.items.length + ' 条</span></div>'
+    + '<div class="dy-daybody" data-dybody="' + (i - 1) + '"></div>'
     + '<div class="dy-pf">' + i + ' / ' + n + '</div>'
     + '</div>';
+}
+function dyPaintPage(i) {
+  try {
+    var book = $('#dyBook'); if (!book || !book.__pages) return;
+    [i - 1, i, i + 1].forEach(function (k) {
+      if (k < 0) return;
+      var pg = book.__pages[k]; if (!pg) return;
+      var pages = dyPages();
+      var el = pages[k + 1]; if (!el) return;
+      if (el.__painted) return;
+      var body = el.querySelector('.dy-daybody'); if (!body) return;
+      body.innerHTML = pg.items.map(dyEntryHtml).join('');
+      el.__painted = 1;
+    });
+  } catch (e) {}
 }
 function dyPageHtml(x, i, n) {
   var d = new Date(x.t || 0);
   var wk = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   var hh = ('0' + d.getHours()).slice(-2), mi = ('0' + d.getMinutes()).slice(-2);
   var ds = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + wk + ' · ' + hh + ':' + mi;
-  var imgs = (x.imgs || []).length ? '<div class="dy-imgs">' + (x.imgs || []).map(function (u) { return '<img src="' + u + '" alt="">'; }).join('') + '</div>' : '';
+  var imgs = (x.imgs || []).length ? '<div class="dy-imgs">' + (x.imgs || []).map(function (u) { return '<img src="' + u + '" alt="" loading="lazy" decoding="async">'; }).join('') + '</div>' : '';
   return '<div class="dy-page" data-did="' + x.id + '">'
     + '<div class="dy-ph"><span class="dy-pd">' + ds + '</span>' + (function () {
       var m = dyMoodFind(x, dySide);
@@ -14761,6 +14777,7 @@ function dyGoto(i, anim) {
     var n = pages.length;
     i = Math.max(0, Math.min(n - 1, i));
     dyIdx = i;
+    try { dyPaintPage(i); } catch (e) {}
     var w = book.clientWidth || 1;
     tr.style.transition = anim === false ? 'none' : 'transform .32s cubic-bezier(.22,.9,.3,1)';
     tr.style.transform = 'translateX(' + (-i * w) + 'px)';
@@ -15040,6 +15057,7 @@ function renderDiary() {
       return;
     }
     var pages = dyCompose(srt);
+    book.__pages = pages;
     book.innerHTML = '<div class="dy-track">' + mfront + pages.map(function (pg, i) { return dyDayPageHtml(pg, i + 1, pages.length); }).join('') + '</div>';
     renderDyMood(srt);
     var tgt = null;
@@ -15139,6 +15157,15 @@ function axMyDiaryText() {
     return (state.diary.mine || []).slice(0, 40).map(function (x) { return (x.title || '') + ' ' + (x.text || ''); }).join('\n');
   } catch (e) { return ''; }
 }
+function dyTodayText() {
+  try {
+    var d = new Date(), k = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    return (state.diary.peer || []).filter(function (x) {
+      var t = new Date(x.t || 0);
+      return (t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate()) === k;
+    }).map(function (x) { return (x.title ? x.title + '\n' : '') + (x.text || ''); }).join('\n');
+  } catch (e) { return ''; }
+}
 function axPeerDiaryText() {
   try {
     return (state.diary.peer || []).slice(0, 24).map(function (x) { return (x.text || ''); }).join('\n');
@@ -15146,7 +15173,7 @@ function axPeerDiaryText() {
 }
 function axPickDiaryLine(avoid) {
   try {
-    var skip = (avoid || '') + '\n' + axMyDiaryText();
+    var skip = (avoid || '') + '\n' + axMyDiaryText() + '\n' + dyTodayText();
     var pool = axLiveCards().filter(function (c) {
       if (!c.text) return false;
       var t = c.text.trim();
@@ -15159,7 +15186,8 @@ function axPickDiaryLine(avoid) {
     if (pref.length) pool = pref;
     if (!pool.length) {
       pool = axLiveCards().filter(function (c) {
-        return c.text && c.text.trim().length >= 6 && !/[？?]/.test(c.text);
+        var t2 = (c.text || '').trim();
+        return t2.length >= 6 && !/[？?]/.test(t2) && skip.indexOf(t2) < 0;
       });
     }
     if (!pool.length) return null;
@@ -15467,16 +15495,24 @@ function dyPrefLine() {
     if (/怕/.test(kk)) verb = '怕';
     else if (/讨厌|不喜欢|不爱吃/.test(kk)) verb = '不爱吃';
     else if (/喜欢|爱吃|最爱/.test(kk)) verb = '爱吃';
-    return '她' + verb + p.v + '，我记着。';
+    var line = '她' + verb + p.v + '，我记着。';
+    try { if (dyTodayText().indexOf(line) >= 0) return ''; } catch (e2) {}
+    return line;
   } catch (e) { return ''; }
 }
 function dySaidLine() {
   try {
-    var msgs = dyMineToday();
-    if (!msgs.length) return '';
-    var t = msgs[Math.floor(Math.random() * msgs.length)].replace(/["“”]/g, '');
-    if (!t) return '';
-    return '今天她说：' + t.slice(0, 22) + '。';
+    var today = dyTodayText();
+    for (var tries = 0; tries < 8; tries++) {
+      var msgs = dyMineToday();
+      if (!msgs.length) return '';
+      var t = msgs[Math.floor(Math.random() * msgs.length)].replace(/["“”]/g, '').replace(/[。！？…～,，\s]+$/g, '');
+      if (!t) continue;
+      var line = '今天她说：' + t.slice(0, 22) + '。';
+      if (today.indexOf(line) >= 0) continue;   /* 今天已经写过这句了 */
+      return line;
+    }
+    return '';
   } catch (e) { return ''; }
 }
 /* 他日记配图：从他拍过的照片/聊天里发过的图里挑一张 */
@@ -23343,9 +23379,19 @@ function renderAll() {
   } catch (e) {}
   renderHomeDate(); updateBadge();
   renderChatHeader(); renderChat(true);
-  renderCards(); renderRoles(); renderSfx(); renderNotifyStatus(); renderDataInfo();
-  try { renderMusic(); renderVideo(); renderLetters(); } catch (e) {}
   syncControls();
+  /* 先把聊天和首页给出来，剩下的分批补，避免开屏一点开就卡住 */
+  setTimeout(function () {
+    try {
+      renderCards(); renderRoles(); renderSfx(); renderNotifyStatus(); renderDataInfo();
+    } catch (e) {}
+    setTimeout(function () {
+      try { renderMusic(); renderVideo(); renderLetters(); } catch (e) {}
+      try { if (window.__dwRender) window.__dwRender(); } catch (e) {}
+      try { if (window.__dbRender) { window.__dbRender(); if (window.__dbThread) window.__dbThread(); } } catch (e) {}
+      try { if (window.__artRender) window.__artRender(); } catch (e) {}
+    }, 60);
+  }, 0);
 }
 function applyAll() { renderAll(); }
 
@@ -23364,7 +23410,7 @@ function startSplash() {
     try { window.__splashDone = true; } catch (e) {}
     sp.classList.add('out');
     $('#phone').classList.add('ready');
-    setTimeout(() => { sp.remove(); }, 900);
+    setTimeout(() => { try { sp.remove(); } catch (e) {} }, 220);
   };
   gate.addEventListener('click', enter);
   if (!cv || !cv.getContext) return;
@@ -24087,7 +24133,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u142';
+window.__BUILD = '1233u144';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
