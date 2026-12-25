@@ -14264,9 +14264,27 @@ function axFittingComment(img) {
     const prob = 30;
     if (Math.random() * 100 >= prob) return;
     setTimeout(function () {
-      try { pdCareSay(axPickCard('试衣点评', AX_FIT_WORDS)); } catch (e) {}
+      try {
+        /* 点评一律从你自己的字卡里抽，不写死台词；字卡空了才用内置兜底 */
+        var t = (typeof axAnyCardText === 'function') ? axAnyCardText() : '';
+        pdCareSay(t || axPickCard('试衣点评', AX_FIT_WORDS));
+      } catch (e) {}
     }, rndInt(1600, 4200));
   } catch (e) {}
+}
+function axAnyCardText() {
+  try {
+    var skip = ['他的理由', '查岗·文字', '查岗·拍照', '查岗·追问', '锁屏', '学我说话', '他的状态', '备份提示', '生日', '纪念日', '经期', '日历提醒', '身体关怀', '试衣点评'];
+    var all = (typeof axLiveCards === 'function' ? axLiveCards() : (typeof activeCards === 'function' ? activeCards() : [])) || [];
+    all = all.filter(function (c) { return c && c.text && skip.indexOf(c.group) < 0; });
+    if (!all.length) return '';
+    var used = (typeof axOldUsed === 'function') ? axOldUsed() : [];
+    for (var k = 0; k < 8; k++) {
+      var c = all[Math.floor(Math.random() * all.length)];
+      if (used.indexOf(c.text) < 0) return c.text;
+    }
+    return all[Math.floor(Math.random() * all.length)].text;
+  } catch (e) { return ''; }
 }
 function axOldUsed() {
   var used = [];
@@ -24515,7 +24533,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u162';
+window.__BUILD = '1233u163';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
