@@ -24150,7 +24150,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u146';
+window.__BUILD = '1233u147';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
@@ -24170,6 +24170,12 @@ window.__BUILD = '1233u146';
         setTimeout(function () { try { el.remove(); } catch (e) {} }, ms || 2600);
       } catch (e) {}
     }
+    window.__axTouched = false;
+    try {
+      ['touchstart', 'pointerdown', 'mousedown', 'keydown'].forEach(function (ev) {
+        document.addEventListener(ev, function () { window.__axTouched = true; }, { once: true, passive: true });
+      });
+    } catch (e) {}
     setTimeout(function () {
       if (!window.fetch) return;
       fetch(FEED + '?t=' + Date.now(), { cache: 'no-store' })
@@ -24184,6 +24190,7 @@ window.__BUILD = '1233u146';
             var seen = false;
             try { seen = !!sessionStorage.getItem(k); } catch (e) {}
             if (!seen) {
+              if (window.__axTouched) { tip('有新版本啦，下次打开会自动更新', 3000); return; }
               try { sessionStorage.setItem(k, '1'); } catch (e) {}
               tip('发现新版，正在自动更新…', 1500);
               setTimeout(function () { try { location.replace(target + '?t=' + Date.now()); } catch (e) {} }, 1100);
@@ -24195,7 +24202,7 @@ window.__BUILD = '1233u146';
           }
         })
         .catch(function () {});
-    }, 4500);
+    }, 3000);
   } catch (e) {}
 })();
 try {
