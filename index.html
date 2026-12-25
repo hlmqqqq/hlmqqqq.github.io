@@ -14940,7 +14940,7 @@ function careText(kind) {
 }
 function careShow(kind, text) {
   try {
-    var host = document.getElementById('app-chat'); if (!host || !text) return;
+    var host = document.getElementById('phone') || document.getElementById('app-chat'); if (!host || !text) return;
     var el = document.getElementById('careWin');
     if (!el) {
       el = document.createElement('div');
@@ -14966,15 +14966,19 @@ function careShow(kind, text) {
         if (act === 'ok') {
           if (kind === 'eat') {
             var st = state.settings;
-            st.careAsk = { due: Date.now() + rndInt(25, 55) * 60e3, t: Date.now() };
+            var soon = Date.now() + rndInt(20, 40) * 60e3;
+            var cur = st.careAsk && st.careAsk.due ? st.careAsk.due : 0;
+            st.careAsk = { due: cur && cur < soon ? cur : soon, t: Date.now() };
             save();
           }
         } else if (act === 'txt') {
           state.settings.careAwait = { t: Date.now() };
-          var inp = document.getElementById('input');
-          if (inp) { inp.focus(); toast('跟他说一句'); }
+          try { if (curApp !== 'chat') openApp('chat'); } catch (e) {}
+          setTimeout(function () { try { var inp = document.getElementById('input'); if (inp) inp.focus(); } catch (e) {} }, 260);
+          toast('跟他说一句');
         } else if (act === 'img') {
           state.settings.careAwait = { t: Date.now() };
+          try { if (curApp !== 'chat') openApp('chat'); } catch (e) {}
           pickFile('image/*', async function (f) {
             try {
               var isGif = /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '');
@@ -15015,25 +15019,58 @@ function careJudge(text) {
 function careTick() {
   try {
     if (state.settings.careOn === false) return;
-    if (curApp !== 'chat' || document.hidden) return;
+    if (document.hidden) return;
     var el = document.getElementById('careWin');
     if (el && el.classList.contains('on')) return;
     var d = new Date(), mins = d.getHours() * 60 + d.getMinutes();
     var rec = careRec();
     var ask = state.settings.careAsk;
     if (ask && ask.due && Date.now() >= ask.due) {
+      /* 到了问一句吃了什么的时间：不管她在哪个页面都弹出来 */
       state.settings.careAsk = null; save();
       var askPool = (typeof axLiveCards === 'function' ? axLiveCards() : []).filter(function (c) {
         return c.text && c.text.length <= 30 && /吃|饭/.test(c.text);
       });
-      var askLine = askPool.length ? askPool[Math.floor(Math.random() * askPool.length)].text.trim() : '吃了什么，说给我听，或者拍给我看。';
+      var hr = d.getHours();
+      var qPool = askPool.filter(function (c) {
+        if (!/[？?]|什么|吃了没|吃了没有|吃了啥/.test(c.text)) return false;
+        if (hr < 15 && /晚饭|晚餐|夜里/.test(c.text)) return false;
+        if (hr >= 15 && /早饭|早餐|午饭|中午/.test(c.text)) return false;
+        return true;
+      });
+      var tPool = askPool.filter(function (c) {
+        if (hr < 15 && /晚饭|晚餐|夜里/.test(c.text)) return false;
+        if (hr >= 15 && /早饭|早餐|午饭|中午/.test(c.text)) return false;
+        return true;
+      });
+      var askLine;
+      if (qPool.length) {
+        askLine = qPool[Math.floor(Math.random() * qPool.length)].text.trim();
+      } else {
+        var seg = hr < 10 ? '早上' : (hr < 15 ? '中午' : '晚上');
+        var base = [
+          seg + '吃了什么，说给我听，或者拍给我看。',
+          '吃完了？' + seg + '那顿吃了什么，别糊弄我。',
+          '拍张照片，我看看你' + seg + '吃了什么。',
+          '说说看，' + seg + '吃的什么。'
+        ];
+        askLine = base[Math.floor(Math.random() * base.length)];
+      }
       careShow('ask', askLine);
       return;
     }
+    if (curApp !== 'chat') return;
     for (var i = 0; i < CARE_SLOTS.length; i++) {
       var sl = CARE_SLOTS[i];
       if (mins >= sl.f && mins <= sl.t && !rec.done[sl.k] && Math.random() < 0.7) {
         rec.done[sl.k] = 1; save();
+        /* 提醒一出现就把「过会儿问吃了什么」排上，她点不点确认都不影响 */
+        try {
+          if (!state.settings.careAsk || !state.settings.careAsk.due) {
+            state.settings.careAsk = { due: Date.now() + rndInt(35, 60) * 60e3, t: Date.now() };
+            save();
+          }
+        } catch (e) {}
         careShow('eat', careText('eat'));
         return;
       }
@@ -24238,7 +24275,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u149';
+window.__BUILD = '1233u150';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
