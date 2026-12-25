@@ -14588,7 +14588,7 @@ function openDyBook(side) {
           return !(x.notes || []).filter(function (n) { return n.by === 'peer'; }).length && x.text;
         })[0];
         if (!cand) return;
-        dyAskNote(cand.id);
+        dyPeerAskPeek();
       } catch (e) {}
     }, 900);
   }
@@ -15054,7 +15054,7 @@ function saveDyEdit() {
       setTimeout(function () {
         try {
           var _np2 = +state.settings.dyNoteProb; if (Math.random() * 100 >= Math.min(100, (isNaN(_np2) ? 30 : _np2) + 10)) return;
-          dyAskNote(savedId);
+          dyPeerAskPeek();
         } catch (e) {}
       }, 1400);
     }
@@ -15141,20 +15141,34 @@ function axPickNoteCard() {
     return pool[Math.floor(Math.random() * pool.length)];
   } catch (e) { return null; }
 }
-function dyAskNote(entryId) {
+/* 他要看我这本 → 必须我点头；点头之后他才可能顺势留一句 */
+function dyPeerAskPeek() {
   try {
-    if (state.settings.dyNoteOn === false) return;
-    if (dyNoteCountToday() >= 2) return;
-    var has = (state.diary.mine || []).filter(function (x) { return x.id === entryId; })[0];
-    if (!has) return;
-    if ((has.notes || []).filter(function (n) { return n.by === 'peer'; }).length >= 3) return;
-    askConfirm('他想在你日记上留言', '他说：在你这一页下面写一句，行吗？', '让他写', function () {
+    if (state.settings.diaryPeekOn === false) return;
+    if (document.hidden) return;
+    if (state.settings.blockedByMe || state.settings.blockedByPeer) return;
+    askConfirm('他在翻你的日记', '他站在你的本子前面，等你点头。', '让他看', function () {
       try {
-        var got = axDiaryNote(entryId);
-        if (got) dyNoteAlert(entryId, got);
+        var arrp = state.diary.mine || [];
+        if (arrp.length) { arrp[0].peekedByPeer = Date.now(); save(); }
+        if (curApp === 'diary') renderDiary();
       } catch (e) {}
+      setTimeout(function () { try { pdCareSay(dyPick(AX_LINES.allow)); } catch (e) {} }, rndInt(900, 1800));
+      setTimeout(function () {
+        try {
+          if (state.settings.dyNoteOn === false) return;
+          if (dyNoteCountToday() >= 2) return;
+          var _np = +state.settings.dyNoteProb; if (isNaN(_np)) _np = 30;
+          if (Math.random() * 100 >= _np) return;
+          var arr = state.diary.mine || [];
+          var cand = arr.filter(function (x) { return x && x.text && !(x.notes || []).filter(function (n) { return n.by === 'peer'; }).length; })[0];
+          if (!cand) return;
+          var got = axDiaryNote(cand.id);
+          if (got) dyNoteAlert(cand.id, got);
+        } catch (e) {}
+      }, 1200);
     }, false, function () {
-      try { dyNoNoteOnce = 1; } catch (e) {}
+      setTimeout(function () { try { pdCareSay(dyPick(AX_LINES.deny)); } catch (e) {} }, rndInt(900, 1800));
     });
   } catch (e) {}
 }
@@ -15202,15 +15216,11 @@ function openDyNoteInput(id) {
           setTimeout(function () {
             if (state.settings.dyNoteOn === false) return;
             if (Math.random() < 0.22) {
-              askConfirm('他想回你一句', '他说：我能在你这句话下面回一句吗？', '让他回', function () {
-                try {
-                  var c = axPickNoteCard(); if (!c) return;
-                  x.notes.push({ id: uid(), by: 'peer', text: c.text, t: Date.now() });
-                  save();
-                  try { renderDiary(); } catch (e) {}
-                  toast('他回了你一句');
-                } catch (e) {}
-              }, false, function () {});
+              var c = axPickNoteCard(); if (!c) return;
+              x.notes.push({ id: uid(), by: 'peer', text: c.text, t: Date.now() });
+              save();
+              try { renderDiary(); } catch (e) {}
+              toast('他回了你一句');
             }
           }, 2200);
         } catch (e) {}
@@ -15618,7 +15628,8 @@ try {
                   var arr = state.diary.mine || [];
                   var cand = arr.filter(function (x) { return x && x.text; })[0];
                   if (!cand) return;
-                  dyAskNote(cand.id);
+                  var got = axDiaryNote(cand.id);
+                  if (got) dyNoteAlert(cand.id, got);
                 } catch (e3) {}
               }, 1200);
             } else {
@@ -23925,7 +23936,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u132';
+window.__BUILD = '1233u133';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
