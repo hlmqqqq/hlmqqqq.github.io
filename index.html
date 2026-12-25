@@ -5924,6 +5924,7 @@ function renderChat(forceBottom) {
     } catch (e) {}
   }
   chatRenderedCount = list.length;
+  try { animateAllGifs(box); } catch (e) {}
   var kbNow = false;
   try { kbNow = !!(document.getElementById('phone') && document.getElementById('phone').classList.contains('kb')); } catch (e) {}
   if (nearBottom || forceBottom || kbNow) scrollBottom();
@@ -5951,11 +5952,12 @@ function openImgView(url) {
 document.addEventListener('click', function (e) {
   try {
     if (typeof selMode !== 'undefined' && selMode) return;
-    const im = e.target && e.target.closest ? e.target.closest('#msgs img.stkim, #msgs img.mimg, #mdMsgs img') : null;
+    const im = e.target && e.target.closest ? e.target.closest('#msgs img.stkim, #msgs img.mimg, #msgs canvas.gifcv, #mdMsgs img') : null;
     if (!im) return;
-    if (!im.src) return;
+    const u = (im.dataset && im.dataset.gifsrc) ? im.dataset.gifsrc : im.src;
+    if (!u) return;
     e.preventDefault(); e.stopPropagation();
-    openImgView(im.src);
+    openImgView(u);
   } catch (er) {}
 }, true);
 /* ---------- 长按多选 · 批量删除 ---------- */
@@ -8973,6 +8975,7 @@ function playRps(me) {
 }
 function renderEpane() {
   const body = $('#epBody'); if (!body) return;
+  setTimeout(function () { try { animateAllGifs(body); } catch (e) {} }, 60);
   $$('.ep-tool').forEach(b => b.classList.toggle('on', b.dataset.eptab === epTab));
   const pb = $('#epPacks');
   if (pb) {
@@ -9151,7 +9154,13 @@ function openStickerList() {
       pickFiles('image/*', async fs => {
         let ok = 0, big = 0;
         for (const f of fs) {
-          try { state.stickers = state.stickers || []; state.stickers.unshift({ id: uid(), src: await fileToSticker(f), t: Date.now(), gif: __lastStkAni }); ok++; }
+          try {
+            state.stickers = state.stickers || [];
+            const nid = uid(); const nsrc = await fileToSticker(f);
+            state.stickers.unshift({ id: nid, src: nsrc, t: Date.now(), gif: __lastStkAni });
+            if (__lastStkAni) { try { gifPersist(nid, nsrc); } catch (e) {} }
+            ok++;
+          }
           catch (err) { big++; }
         }
         save(); try { kvStk(true); } catch (e) {} try { renderEpane(); } catch (e) {} openStickerList();
@@ -22286,6 +22295,78 @@ function animUrl(src) {
     return src;
   } catch (e) { return src; }
 }
+/* iOS 会把页面里的 GIF 停在首帧（长按还出现“播放动画”）。用 ImageDecoder 自己解码、逐帧画到 canvas 播放 */
+const __gifPlayed = new WeakMap();
+let __gifLive = 0;
+async function animateGif(img) {
+  try {
+    if (!img) return;
+    const __rec = __gifPlayed.get(img);
+    if (__rec) {
+      if (__rec.cv && __rec.cv.isConnected) return;   /* 已经在播 */
+      __gifPlayed.delete(img); try { img.style.display = ''; } catch (e) {}   /* canvas 被重绘冲掉了，重来一次 */
+    }
+    if (typeof ImageDecoder === 'undefined') return;
+    const src = img.getAttribute('src') || '';
+    if (!/^data:image\/(gif|webp)/i.test(src)) return;
+    if (__gifLive > 12) return;
+    const u8 = dataUrlBytes(src);
+    if (!u8 || u8.length > 14 * 1024 * 1024) return;
+    __gifPlayed.set(img, 1);
+    const dec = new ImageDecoder({ data: u8, type: /webp/i.test(src) ? 'image/webp' : 'image/gif' });
+    try { await dec.completed; } catch (e) {}
+    let first = null;
+    try { first = await dec.decode({ frameIndex: 0 }); } catch (e) { try { dec.close(); } catch (e2) {} return; }
+    if (!first || !first.image) { try { dec.close(); } catch (e2) {} return; }
+    const tr = dec.tracks && (dec.tracks.selectedTrack || dec.tracks[0]);
+    const w0 = (tr && tr.codedWidth) || first.image.displayWidth || img.naturalWidth || 120;
+    const h0 = (tr && tr.codedHeight) || first.image.displayHeight || img.naturalHeight || 120;
+    const cv = document.createElement('canvas');
+    cv.width = w0; cv.height = h0;
+    cv.className = (img.className || '') + ' gifcv';
+    cv.dataset.gifsrc = src;
+    cv.setAttribute('style', (img.getAttribute('style') || '') + ';display:block;border-radius:8px');
+    try { Array.prototype.forEach.call(img.parentNode.querySelectorAll('canvas.gifcv'), function (c) { c.remove(); }); } catch (e) {}
+    img.style.display = 'none';
+    if (!img.isConnected) { try { dec.close(); } catch (e) {} return; }
+    img.parentNode.insertBefore(cv, img);
+    __gifPlayed.set(img, { cv: cv });
+    __gifLive++;
+    const ctx = cv.getContext('2d');
+    const paint = (fr) => {
+      try { ctx.clearRect(0, 0, w0, h0); ctx.drawImage(fr.image, 0, 0, w0, h0); } catch (e) {}
+    };
+    paint(first); try { first.image.close(); } catch (e) {}
+    let i = 1;
+    const sleep = (ms) => new Promise(function (r) { setTimeout(r, ms); });
+    const tick = async () => {
+      while (cv.isConnected) {
+        if (document.hidden) { await sleep(120); continue; }
+        let dur = 80, ok = false;
+        try {
+          const r = await dec.decode({ frameIndex: i });
+          if (r && r.image) {
+            try { const d = Number(r.image.duration); if (d > 0) dur = Math.max(40, Math.round(d / 1000)); } catch (e) {}
+            paint(r); ok = true;
+            try { r.image.close(); } catch (e) {}
+          }
+        } catch (e) {}
+        if (!ok) { i = 0; await sleep(90); continue; }   /* 到尾就回到第一帧，形成循环 */
+        i++;
+        await sleep(dur);
+      }
+      __gifLive--;
+      try { dec.close(); } catch (e) {}
+    };
+    tick();
+  } catch (e) {}
+}
+function animateAllGifs(root) {
+  try {
+    const box = root || document;
+    Array.prototype.forEach.call(box.querySelectorAll('img.stkim, img.mimg'), function (im) { animateGif(im); });
+  } catch (e) {}
+}
 function mediaSrc(v) {
   if (typeof v !== 'string' || !v) return v;
   if (v.indexOf('idb:') === 0) {
@@ -24413,7 +24494,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u158';
+window.__BUILD = '1233u159';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
