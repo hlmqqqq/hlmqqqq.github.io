@@ -21434,6 +21434,32 @@ function cvSubShow(text) {
   clearTimeout(cvSubT);
   cvSubT = setTimeout(() => { try { el.classList.remove('on'); } catch (e) {} }, 6500);
 }
+let cvTalkTimer = null;
+function cvAutoTalkStop() { if (cvTalkTimer) { clearTimeout(cvTalkTimer); cvTalkTimer = null; } }
+function cvAutoTalkStart() {
+  cvAutoTalkStop();
+  if (!call || call.kind !== 'video' || call.state !== 'active') return;
+  const tick = () => {
+    cvTalkTimer = null;
+    if (!call || call.state !== 'active' || call.kind !== 'video') return;
+    try {
+      if (!state.settings.blockedByPeer) {
+        const cards = pickCards(rndInt(1, 2));
+        if (cards.length) {
+          const txt = cards.map(c => { c.uses = (c.uses || 0) + 1; return c.text; }).join(randSep());
+          state.messages.push({ id: uid(), from: 'peer', mid: null, text: txt, t: Date.now(), read: true, quote: null });
+          save();
+          try { cvSubShow(txt); } catch (e) {}
+          try { if ($('#ccPanel').classList.contains('on')) ccRender(); } catch (e) {}
+          try { sfxPlay(); } catch (e) {}
+          if (curApp === 'chat') { try { renderChat(true); } catch (e) {} } else { try { renderCall(); } catch (e) {} }
+        }
+      }
+    } catch (e) {}
+    cvTalkTimer = setTimeout(tick, state.settings.cvTalkFast ? 1500 : rndInt(9000, 26000));
+  };
+  cvTalkTimer = setTimeout(tick, state.settings.cvTalkFast ? 900 : rndInt(6000, 15000));
+}
 function toggleCallMini(force) {
   const scr = $('#callScr'); if (!scr || !call) return;
   const on = force == null ? !scr.classList.contains('mini') : !!force;
@@ -21542,6 +21568,7 @@ function answerCall() {
     renderCall();
   }, 500);
   scheduleCallHang();
+  try { if (call && call.kind === 'video') cvAutoTalkStart(); } catch (e) {}
   /* 你打过去：按概率他接起来之后很快就挂掉 */
   try {
     if (call && call.dir === 'out') {
@@ -21579,6 +21606,7 @@ let callDropTimer = null;
 function endCall(reason) {
   if (!call) return;
   clearTimeout(callDropTimer); callDropTimer = null;
+  try { cvAutoTalkStop(); } catch (e) {}
   const c = call; call = null;
   clearTimeout(callRingTimer); clearTimeout(callActTimer); clearInterval(callTick);
   callRingTimer = null; callActTimer = null; callTick = null;
@@ -23936,7 +23964,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u133';
+window.__BUILD = '1233u134';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
