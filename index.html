@@ -3318,7 +3318,7 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
         <h3 class="sec-h">他的日记</h3>
         <div class="card">
           <div class="row"><span class="lb">他会自己写日记</span><button class="sw" data-sw="diaryAutoOn"></button></div>
-          <div class="row"><span class="lb">一天最多一两篇，间隔 20~40 小时随机；只写在他自己的本子里，不公开</span></div>
+          <div class="row"><span class="lb">他写自己的日记；也会翻你的日记、在你那页下面留言；配图只从他收藏里挑</span></div>
         </div>
       </section>
       <section class="sec">
@@ -15041,13 +15041,8 @@ function axPickDiaryLine(avoid) {
       if (skip.indexOf(t) >= 0) return false;
       return true;
     });
-    /* 「想说的话」这类分组优先：他更想从里面挑 */
-    var want = pool.filter(function (c) { return /想对你说|想说的话|想说的|真心话|想告诉你/.test(String(c.group || '')) || /你会看|你会读|你能看见|翻到这里|写给你看|留给你的/.test(String(c.text || '')); });
-    if (want.length && Math.random() * 100 < 55) pool = want;
-    else {
-      var pref = pool.filter(function (c) { return /她|今天|最近|有点|好像|其实|总是|记得/.test(c.text); });
-      if (pref.length) pool = pref;
-    }
+    var pref = pool.filter(function (c) { return /她|今天|最近|有点|好像|其实|总是|记得/.test(c.text); });
+    if (pref.length) pool = pref;
     if (!pool.length) {
       pool = axLiveCards().filter(function (c) {
         return c.text && c.text.trim().length >= 6 && !/[？?]/.test(c.text);
@@ -15316,14 +15311,11 @@ function dyPhotoPick() {
       if (String(u).indexOf('data:') === 0 && String(u).length > 260000) return false;
       return true;
     }
+    /* 只用「他的收藏」里的图，不用聊天里现抓的，也不生成图 */
     (state.peerPhotos || []).forEach(function (p) {
       if (!p) return;
       var u = p.src || p.img;
       if (ok(u, p.kind)) arr.push(u);
-    });
-    (state.messages || []).forEach(function (m) {
-      if (!m || m.from !== 'peer') return;
-      if (ok(m.img, null)) arr.push(m.img);
     });
     if (!arr.length) return '';
     return arr[Math.floor(Math.random() * arr.length)];
@@ -23806,7 +23798,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u115';
+window.__BUILD = '1233u123';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
