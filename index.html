@@ -3332,6 +3332,10 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
             <div class="rowtop"><span class="lb">他同意我翻的概率</span><span class="out" data-out="dyGrantProb" data-unit="%"></span></div>
             <input type="range" min="0" max="100" step="1" data-bind="dyGrantProb">
           </div>
+          <div class="row col">
+            <div class="rowtop"><span class="lb">偷看被抓的概率</span><span class="out" data-out="dyCatchProb" data-unit="%"></span></div>
+            <input type="range" min="0" max="100" step="1" data-bind="dyCatchProb">
+          </div>
           <div class="row"><span class="lb">他会在我日记下面留言</span><button class="sw" data-sw="dyNoteOn"></button></div>
           <div class="row col">
             <div class="rowtop"><span class="lb">留言概率</span><span class="out" data-out="dyNoteProb" data-unit="%"></span></div>
@@ -4496,7 +4500,7 @@ const DEFAULTS = {
     quoteOn: false, quoteProb: 60,
     letterOn: true, letterProb: 6,
     momOn: true, momProb: 3, momGap: 30, momImgProb: 40, momLikeProb: 72, momCmtProb: 80, momReplyProb: 65, peerPhotos: [],
-    diaryAutoOn: true, dyNoteOn: true, diaryPeekOn: true, stOn: true, stProb: 100, stMin: 384, stMax: 576, peerDiaryMax: 10, dyPeekProb: 18, dyNoteProb: 30, dyGrantProb: 65, rmOn: true, rmProb: 55, rmMin: 60,
+    diaryAutoOn: true, dyNoteOn: true, diaryPeekOn: true, stOn: true, stProb: 100, stMin: 384, stMax: 576, peerDiaryMax: 10, dyPeekProb: 18, dyNoteProb: 30, dyGrantProb: 65, dyCatchProb: 50, rmOn: true, rmProb: 55, rmMin: 60,
     mimicOn: true, mimicProb: 25, peerFavProb: 100, photoFavProb: 100, photoSendProb: 25, bgNudgeProb: 50, letterReplyProb: 85, letterReplyMin: 20, letterSendDelay: 0,
     chainOn: false, chainSeps: '，。！？…～、', composeProb: 20, shareOn: true, shareProb: 40, notifySound: true, svid: [],
     groupOn: false, deletedByMe: false, deletedByPeer: false, peerStar: false, peerMusNextProb: 2, peerMusPauseProb: 2, peerMusModeProb: 1, peerLikeProb: 4, peerUnlikeProb: 3,
@@ -14512,6 +14516,7 @@ function renderDyLock() {
       + '<div class="dy-lock-d">「' + esc(line) + '」</div>'
       + '<div class="dy-lock-btns">'
       + '<button class="dy-lock-a" data-dyapply="1">' + (dyLockAsked ? '再申请一次' : '申请看看') + '</button>'
+      + '<button class="dy-lock-g" data-dysneak="1">偷偷看一下</button>'
       + '<button class="dy-lock-g" data-dyback="1">先不看</button>'
       + '</div>'
       + '<div class="dy-lock-foot">他的记录本</div>'
@@ -14519,8 +14524,46 @@ function renderDyLock() {
     dyIdx = 0;
   } catch (e) {}
 }
+var dySneak = 0, dySneakWatch = 0;
+function dyCaughtNow() {
+  try {
+    var d = state.diary || (state.diary = {});
+    d.peerCaught = Date.now(); save();
+    dySneak = 0; dyLockActive = 1;
+    if (dySneakWatch) { clearTimeout(dySneakWatch); dySneakWatch = 0; }
+    var l = ['你在翻我本子？', '我没说不给你看，但我不喜欢这样。', '……拿我东西之前，先问我一声。'];
+    var li = l[rndInt(0, l.length - 1)];
+    try { tipDialog('被抓包了', '他回你：' + li, '知道了'); } catch (e) {}
+    renderDyLock();
+  } catch (e) {}
+}
+function dySneakGo() {
+  try {
+    var d = state.diary || (state.diary = {});
+    var cp = +state.settings.dyCatchProb; if (isNaN(cp)) cp = 50;
+    var hot = d.peerCaught && (Date.now() - d.peerCaught < 20 * 60e3);
+    toast('趁他不在，翻一眼…');
+    setTimeout(function () {
+      try {
+        /* 当场被逮住的概率是总概率的一半 */
+        if (hot || Math.random() * 100 < cp * 0.5) { dyCaughtNow(); return; }
+        dySneak = 1; dyLockActive = 0;
+        renderDiary();
+        var p = hot ? 100 : cp;
+        var wait = rndInt(2500, 12000);
+        dySneakWatch = setTimeout(function () {
+          try {
+            if (Math.random() * 100 < p) dyCaughtNow();
+            else { dySneak = 2; if (dySneakWatch) { clearTimeout(dySneakWatch); dySneakWatch = 0; } }
+          } catch (e) {}
+        }, wait);
+      } catch (e) {}
+    }, 1200);
+  } catch (e) {}
+}
 function openDyBook(side) {
   dySide = side || 'peer'; dySideEdit = dySide; dyShelfOpen = 0;
+  if (!(side === 'peer' && dySneak === 1)) { if (dySneakWatch) { clearTimeout(dySneakWatch); dySneakWatch = 0; } dySneak = 0; }
   var sh = $('#dyShelf'); if (sh) sh.classList.add('off');
   var sw = $('#dySwap'), nw = $('#dyNew');
   if (sw) sw.style.display = '';
@@ -15243,6 +15286,7 @@ function dyUISync() {
     if (s.dyPeekProb == null) s.dyPeekProb = 18;
     if (s.dyNoteProb == null) s.dyNoteProb = 30;
     if (s.dyGrantProb == null) s.dyGrantProb = 65;
+    if (s.dyCatchProb == null) s.dyCatchProb = 50;
     s.diaryUIV = 1; save();
   } catch (e) {}
 }
@@ -15526,6 +15570,7 @@ try {
     if (bk) { e.stopPropagation(); openDyBook(bk.dataset.book); return; }
     if (e.target.closest('[data-dycalp]')) { e.stopPropagation(); dyOpenCalPick(); return; }
     if (e.target.closest('[data-dyback]')) { e.stopPropagation(); openDyShelf(); return; }
+    if (e.target.closest('[data-dysneak]')) { dySneakGo(); return; }
     if (e.target.closest('[data-dyapply]')) {
       e.stopPropagation();
       try {
@@ -23861,7 +23906,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u129';
+window.__BUILD = '1233u130';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
