@@ -6821,14 +6821,37 @@ function dataUrlBytes(src) {
   } catch (e) { return null; }
 }
 /* 粗略判断一个图片有没有多帧（gif 看图形控制块，webp 看 ANMF，png 看 acTL） */
+/* 按字节认图：iPhone 相库给的文件常常没有 type，FileReader 出来的前缀只是 application/octet-stream，
+   按前缀判断就认不出 gif，于是被 canvas 压成一张静图 */
+function sniffImgMime(u8) {
+  try {
+    if (!u8 || u8.length < 12) return '';
+    if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return 'image/gif';
+    if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return 'image/png';
+    if (u8[0] === 0xff && u8[1] === 0xd8) return 'image/jpeg';
+    if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'image/webp';
+    return '';
+  } catch (e) { return ''; }
+}
+/* 把 data:application/octet-stream 这种前缀改回真正的图片类型，<img> 和后续判断才认得出动图 */
+function fixImgMime(src) {
+  try {
+    if (typeof src !== 'string' || src.indexOf('data:') !== 0) return src;
+    const comma = src.indexOf(',');
+    if (comma < 0) return src;
+    if (/^data:image\/(gif|png|jpe?g|webp)/i.test(src.slice(0, comma))) return src;
+    const m = sniffImgMime(dataUrlBytes(src));
+    if (!m) return src;
+    return 'data:' + m + ';base64,' + src.slice(comma + 1);
+  } catch (e) { return src; }
+}
 function guessFrameCount(src) {
   try {
     const u8 = dataUrlBytes(src); if (!u8) return 1;
-    const isGif = /^data:image\/gif/i.test(src);
-    const isWebp = /^data:image\/webp/i.test(src);
-    if (isGif) { let n = 0; for (let i = 0; i < u8.length - 2; i++) if (u8[i] === 0x21 && u8[i+1] === 0xf9 && u8[i+2] === 0x04) n++; return Math.max(1, n); }
-    if (isWebp) { let n = 0; for (let i = 0; i < u8.length - 3; i++) if (u8[i] === 0x41 && u8[i+1] === 0x4e && u8[i+2] === 0x4d && u8[i+3] === 0x46) n++; return Math.max(1, n); }
-    if (/^data:image\/png/i.test(src)) { let n = 0; for (let i = 0; i < u8.length - 3; i++) if (u8[i] === 0x61 && u8[i+1] === 0x63 && u8[i+2] === 0x54 && u8[i+3] === 0x4c) n++; return n ? 2 : 1; }
+    const mime = sniffImgMime(u8);
+    if (mime === 'image/gif') { let n = 0; for (let i = 0; i < u8.length - 2; i++) if (u8[i] === 0x21 && u8[i+1] === 0xf9 && u8[i+2] === 0x04) n++; return Math.max(1, n); }
+    if (mime === 'image/webp') { let n = 0; for (let i = 0; i < u8.length - 3; i++) if (u8[i] === 0x41 && u8[i+1] === 0x4e && u8[i+2] === 0x4d && u8[i+3] === 0x46) n++; return Math.max(1, n); }
+    if (mime === 'image/png') { let n = 0; for (let i = 0; i < u8.length - 3; i++) if (u8[i] === 0x61 && u8[i+1] === 0x63 && u8[i+2] === 0x54 && u8[i+3] === 0x4c) n++; return n ? 2 : 1; }
     return 1;
   } catch (e) { return 1; }
 }
@@ -6840,16 +6863,22 @@ function staticStickerTip() {
 }
 async function fileToSticker(f) {
   const t = f.type || '', nm2 = f.name || '';
-  // 动图（gif / 动态 webp / apng）必须原样保存，过一遍 canvas 就只剩第一帧
-  const isAni = /gif|webp|apng|svg/i.test(t) || /\.(gif|webp|apng|svg)$/i.test(nm2);
+  /* 动图（gif / 动态 webp / apng）必须原样保存，过一遍 canvas 就只剩第一帧。
+     相库给的文件经常没有 type，所以先读原样、按字节认类型 */
+  let isAni = /gif|webp|apng|svg/i.test(t) || /\.(gif|webp|apng|svg)$/i.test(nm2);
   const isPng = /png/i.test(t) || /\.png$/i.test(nm2);
-  let src;
+  let src = '', raw0 = '';
+  try {
+    if (isAni || !t || /octet-stream/i.test(t) || (isPng && f.size <= 4 * 1024 * 1024)) {
+      raw0 = fixImgMime(await readAsDataURL(f));
+      if (/^data:image\/(gif|webp)/i.test(raw0) || guessFrameCount(raw0) > 1) isAni = true;
+    }
+  } catch (e) {}
   if (isAni) {
     if (f.size > 10 * 1024 * 1024) throw new Error('big');
-    src = await readAsDataURL(f);
-  } else if (isPng && f.size <= 4 * 1024 * 1024) {
-    // png 原样存，万一它是动图（apng）也不会被压成静帧
-    src = await readAsDataURL(f);
+    src = raw0 || fixImgMime(await readAsDataURL(f));
+  } else if (isPng && raw0) {
+    src = raw0;
   } else {
     src = await compressImage(f, 480, isPng ? 'image/png' : 'image/jpeg', 0.88);
   }
@@ -6871,6 +6900,27 @@ function pushStickerMessage(src) {
   sfxPlay(); save(); renderChat(true);
   if (rejectIfBlocked(m)) return;
   triggerReply('send');
+}
+/* 发图统一入口：动图（gif / 动态 webp / apng）必须原样保存 —— 过一遍 canvas 就只剩第一帧 */
+async function imgForSend(f, max) {
+  max = max || 900;
+  const t = (f && f.type) || '', nm = (f && f.name) || '';
+  const hintAni = /gif|webp|apng/i.test(t) || /\.(gif|webp|apng)$/i.test(nm);
+  const unknown = !t || /octet-stream/i.test(t);
+  try {
+    if (hintAni || unknown || f.size <= 1200000) {
+      const raw = fixImgMime(await readAsDataURL(f));
+      if (hintAni || /^data:image\/(gif|webp)/i.test(raw) || guessFrameCount(raw) > 1) {
+        if (f.size > 14 * 1024 * 1024) return await compressImage(f, max, 'image/jpeg', 0.85);
+        return raw;
+      }
+      if (f.size <= 1200000) return raw;
+      return await compressImage(f, max, 'image/jpeg', 0.85);
+    }
+    return await compressImage(f, max, 'image/jpeg', 0.85);
+  } catch (e) {
+    try { return await compressImage(f, max, 'image/jpeg', 0.85); } catch (e2) { throw e2; }
+  }
 }
 function pushImageMessage(src, live) {
   const m = { id: uid(), from: 'me', mid: null, text: '', img: src, live: !!live, t: Date.now(), read: false, quote: null };
@@ -7129,9 +7179,7 @@ function openPlusSheet() {
     if (act === 'photo') {
       pickFile('image/*', async f => {
         try {
-          const isGif = /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '');
-          let src;
-          if (isGif) src = await readAsDataURL(f); else src = await compressImage(f, 900, 'image/jpeg', 0.85);
+          const src = await imgForSend(f, 900);
           closeSheet(); pushImageMessage(src);
         } catch (e) { toast('图片读取失败'); }
       });
@@ -7146,7 +7194,7 @@ function openPlusSheet() {
     } else if (act === 'livemsg') {
       pickFile('image/*', async f => {
         try {
-          const src = await compressImage(f, 900, 'image/jpeg', 0.85);
+          const src = await imgForSend(f, 900);
           closeSheet(); pushImageMessage(src, true);
         } catch (e) { toast('照片读取失败'); }
       });
@@ -14981,8 +15029,7 @@ function careShow(kind, text) {
           try { if (curApp !== 'chat') openApp('chat'); } catch (e) {}
           pickFile('image/*', async function (f) {
             try {
-              var isGif = /gif|webp|apng/i.test(f.type || '') || /\.(gif|webp|apng)$/i.test(f.name || '');
-              var src = isGif ? await readAsDataURL(f) : await compressImage(f, 900, 'image/jpeg', 0.85);
+              var src = await imgForSend(f, 900);
               pushImageMessage(src);
             } catch (er2) { toast('图片读取失败'); }
           });
@@ -19441,7 +19488,7 @@ function openPeerPhotosOld() {
       pickFiles('image/*', async files => {
         const outs = [];
         for (const f of Array.from(files).slice(0, 9)) {
-          try { outs.push(/gif/i.test(f.type || '') ? await readAsDataURL(f) : await compressImage(f, 1000, 'image/jpeg', 0.85)); } catch (e) {}
+          try { outs.push(await imgForSend(f, 1000)); } catch (e) {}
         }
         state.peerPhotos = (state.peerPhotos || []).concat(outs.map(u => ({ id: uid(), src: u, t: Date.now() })));
         save(); closeSheet(); openPeerPhotos(); toast('已添加');
@@ -20580,8 +20627,8 @@ $('#mdPic').addEventListener('click', () => {
   pickFiles('image/*', async files => {
     for (const f of files) {
       try {
-        const src = /gif/i.test(f.type || '') ? await readAsDataURL(f) : await compressImage(f, 900, 'image/jpeg', 0.85);
-        mdPend.push({ src, stk: /gif/i.test(f.type || '') ? 1 : 0 });
+        const src = await imgForSend(f, 900);
+        mdPend.push({ src, stk: /^data:image\/(gif|webp)/i.test(src) ? 1 : 0 });
       } catch (e) {}
     }
     renderMdPend();
@@ -22132,7 +22179,8 @@ function imgPersistAll(list) {
 }
 function animUrl(src) {
   try {
-    if (typeof src !== 'string' || src.indexOf('data:image/') !== 0) return src;
+    if (typeof src !== 'string' || src.indexOf('data:') !== 0) return src;
+    src = fixImgMime(src);
     if (!/^data:image\/(gif|webp|apng)/i.test(src)) return src;
     const hit = __aniCache.get(src); if (hit) return hit;
     const comma = src.indexOf(',');
@@ -22185,7 +22233,7 @@ function paintMedia() {
   try {
     document.querySelectorAll('img').forEach(im => {
       const s = im.getAttribute('src') || '';
-      if (s.indexOf('idb:') === 0) { const v = MEDIA_CACHE.get(s); if (v) im.src = v; }
+      if (s.indexOf('idb:') === 0) { const v = MEDIA_CACHE.get(s); if (v) im.src = animUrl(v); }
     });
     document.querySelectorAll('video').forEach(vd => {
       const s = vd.getAttribute('src') || '';
@@ -24275,7 +24323,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u150';
+window.__BUILD = '1233u151';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
