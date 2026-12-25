@@ -7865,9 +7865,10 @@ function ckSnapshot() {
   let reg, km2, band;
   const awayStreak = s.ckAwayStreak || 0;
   const r = Math.random();
-  if (awayStreak >= 2) band = 'home';
-  else if (r < 0.46) band = 'home';
-  else if (r < 0.8) band = 'cn';
+  /* 不要老在同一座城：家门口只占两成，出去连着几次才回来一次 */
+  if (awayStreak >= 4) band = 'home';
+  else if (r < 0.2) band = 'home';
+  else if (r < 0.62) band = 'cn';
   else band = 'world';
   if (band === 'home') {
     /* 在自己那块地方，几公里内；连出去两次也得回来一次 */
@@ -23554,7 +23555,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u103';
+window.__BUILD = '1233u104';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
