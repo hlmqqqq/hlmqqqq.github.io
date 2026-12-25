@@ -14524,7 +14524,7 @@ function axWxEnsureBar() {
     var _wb = document.createElement('div');
     _wb.id = 'axwx';
     _wb.__wxBound = 1;
-    _wb.style.cssText = 'display:none;padding:2px 14px 6px;font-size:12px;line-height:1.45;color:#8b8b8b;text-align:right;background:var(--wx-bar);letter-spacing:.02em;cursor:pointer;';
+    _wb.style.cssText = 'display:none;position:sticky;top:0;z-index:6;padding:3px 14px 7px;font-size:12px;line-height:1.45;color:#8b8b8b;text-align:right;background:var(--wx-bar);letter-spacing:.02em;cursor:pointer;';
     _wb.addEventListener('click', function () { try { axWxMenu(); } catch (e) {} });
     _ct.parentNode.insertBefore(_wb, _ct.nextSibling);
     axWxPaint();
@@ -24495,7 +24495,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u160';
+window.__BUILD = '1233u161';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
