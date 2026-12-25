@@ -15050,18 +15050,23 @@ function careJudge(text) {
     if (!aw || !aw.t) return;
     if (Date.now() - aw.t > 90 * 60e3) { state.settings.careAwait = null; save(); return; }
     state.settings.careAwait = null; save();
-    var bad = text ? /泡面|快餐|零食|面包|饼干|随便|没吃|不饿|应付|凑合|外卖|薯片|奶茶/.test(text) : (Math.random() < 0.42);
-    var pool = bad ? CARE_BAD : CARE_GOOD;
+    /* 只用她字卡里的话：挑和吃饭有关的卡；挑不到就安静收下照片，不塞内置台词 */
+    var pool = [];
+    try {
+      var src = (typeof axLiveCards === 'function' ? axLiveCards() : []).filter(function (c) { return c && c.text; });
+      if (!src.length && typeof activeCards === 'function') src = activeCards().filter(function (c) { return c && c.text; });
+      var recent = (state.messages || []).filter(function (m) { return m && m.from === 'peer' && m.text; }).slice(-4).map(function (m) { return String(m.text).trim(); });
+      pool = src.filter(function (c) {
+        var t2 = String(c.text).trim();
+        if (t2.length > 70) return false;
+        if (recent.indexOf(t2) >= 0) return false;
+        return /吃|饭|好吃|香|饿|撑|菜|胃|口|味道|外卖|零食/.test(t2);
+      }).map(function (c) { return String(c.text).trim(); });
+    } catch (e) {}
+    if (!pool.length) return;
     var line = pool[Math.floor(Math.random() * pool.length)];
     setTimeout(function () {
-      try {
-        peerSayRandom([line]);
-        if (bad && Math.random() < 0.5) {
-          setTimeout(function () {
-            try { peerSayRandom([axPickDiaryLine ? dyPick(AX_LINES.keep) : '记住了。']); } catch (e) {}
-          }, rndInt(2500, 4500));
-        }
-      } catch (e) {}
+      try { peerSayRandom([line]); } catch (e) {}
     }, rndInt(1800, 3600));
   } catch (e) {}
 }
@@ -24325,7 +24330,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u152';
+window.__BUILD = '1233u153';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
