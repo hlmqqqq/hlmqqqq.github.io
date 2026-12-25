@@ -5775,7 +5775,7 @@ function msgHTML(m) {
     const _dur = m.dur ? `<span class="mvid-dur">${fmtDur(m.dur)}</span>` : '';
     inner = `<div class="mvidbox" data-vidplay="${m.id}">${_box}<span class="mvid-tags"><i></i>${_plat}</span><span class="mvid-play">▶</span>${_dur}${(m.vtitle || m.text) ? `<span class="mvidcap">${esc(m.vtitle || m.text)}</span>` : ''}</div>`;
   } else if (m.img) {
-    inner = `<img class="mimg${m.live ? ' live' : ''}" src="${animUrl(mediaSrc(m.img))}" alt="" decoding="async">${m.live ? '<span class="live-tag">动态</span>' : ''}`;
+    inner = `<img class="mimg${(m.live && !/^data:image\/(gif|webp)/i.test(String(m.img || ''))) ? ' live' : ''}" src="${animUrl(mediaSrc(m.img))}" alt="">${m.live ? '<span class="live-tag">动态</span>' : ''}`;
   } else {
   inner += `<span class="btxt">${esc(m.text)}</span>`;
   }
@@ -9131,11 +9131,11 @@ function openStickerList() {
       closeSheet(); closeEpane(); pushStickerMessage(stkSrc(st)); return;
     }
     if (act === 'delone') {
-      const st = (state.stickers || []).find(x => x.id === b.dataset.id); if (!st) return;
-      askConfirm('移除这个表情', '从「添加的单个表情」里删掉，之后要用得重新加。', '移除', () => {
-        state.stickers = (state.stickers || []).filter(x => x.id !== b.dataset.id);
-        save(); try { renderEpane(); } catch (e) {} openStickerList(); toast('已移除');
-      });
+      const sid = (b && b.dataset && b.dataset.id) || '';
+      if (!sid) return;
+      state.stickers = (state.stickers || []).filter(x => x.id !== sid);
+      save(); try { renderEpane(); } catch (e) {} try { openStickerList(); } catch (e) {}
+      toast('已移除');
       return;
     }
     if (act === 'delpk') {
@@ -24413,7 +24413,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u157';
+window.__BUILD = '1233u158';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
@@ -24461,7 +24461,14 @@ window.__BUILD = '1233u157';
               tip('内容没刷新出来，下拉刷新或换个浏览器打开一次');
             }
           } else if (isDB) {
-            tip('网页已有新版：回豆包重新打开一次就能更新', 3500);
+            /* 豆包域是同一个 app，刷新一次拿到的就是新部署的版本 */
+            try {
+              if (window.__axTouched) { tip('网页已有新版，下次打开会自动更新', 3000); return; }
+              if (sessionStorage.getItem('axu_db_' + build)) { tip('网页已有新版：回豆包重新打开一次就能更新', 3500); return; }
+              sessionStorage.setItem('axu_db_' + build, '1');
+            } catch (e) {}
+            tip('发现新版，正在刷新…', 1500);
+            setTimeout(function () { try { location.reload(); } catch (e) {} }, 1100);
           }
         })
         .catch(function () {});
