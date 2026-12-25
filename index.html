@@ -4470,7 +4470,7 @@ const DEFAULTS = {
     quoteOn: false, quoteProb: 60,
     letterOn: true, letterProb: 6,
     momOn: true, momProb: 3, momGap: 30, momImgProb: 40, momLikeProb: 72, momCmtProb: 80, momReplyProb: 65, peerPhotos: [],
-    stOn: true, stProb: 80, stMin: 5, stMax: 1440, rmOn: true, rmProb: 55, rmMin: 60,
+    stOn: true, stProb: 100, stMin: 384, stMax: 576, rmOn: true, rmProb: 55, rmMin: 60,
     mimicOn: true, mimicProb: 25, peerFavProb: 100, photoFavProb: 100, photoSendProb: 25, bgNudgeProb: 50, letterReplyProb: 85, letterReplyMin: 20, letterSendDelay: 0,
     chainOn: false, chainSeps: '，。！？…～、', composeProb: 20, shareOn: true, shareProb: 40, notifySound: true, svid: [],
     groupOn: false, deletedByMe: false, deletedByPeer: false, peerStar: false, peerMusNextProb: 2, peerMusPauseProb: 2, peerMusModeProb: 1, peerLikeProb: 4, peerUnlikeProb: 3,
@@ -7862,8 +7862,17 @@ function ckPickFresh(list, memoKey, keep) {
   while (memo.length > keep) memo.shift();
   return v;
 }
+/* 他的状态节奏兜底：没设过就按一天 2~3 次来（你在「他的状态」里点 1/2/3 次后就不再自动改） */
+function ckEnsureRhythm() {
+  try {
+    var st = state && state.settings;
+    if (!st) return;
+    if (!st.stDaily3) { st.stOn = true; st.stProb = 100; st.stMin = 384; st.stMax = 576; st.stDaily3 = 1; save(); }
+  } catch (e) {}
+}
 /* 查岗里显示的状态，就用「他的状态」里那个当前状态（一天换几次在设置页里定） */
 function ckStatusOf() {
+  ckEnsureRhythm();
   var st = state.settings, t = String(st.peerStatus || '').trim();
   if (!t) t = '在线';
   var d = '';
@@ -15548,8 +15557,16 @@ try {
 function startStatusTimer() {
   clearInterval(window.__stTimer);
   window.__stMin = 0;
+  try {
+    const s0 = state.settings;
+    if (!s0.stDaily3) {
+      /* 他的状态默认开着，一天换 2~3 次 */
+      s0.stOn = true; s0.stProb = 100; s0.stMin = 384; s0.stMax = 576; s0.stDaily3 = 1; save();
+    }
+  } catch (e) {}
   window.__stTimer = setInterval(() => {
     try {
+      try { ckEnsureRhythm(); } catch (e) {}
       const s = state.settings;
       if (s.stOn === false) { window.__stMin = 0; return; }
       const lo = Math.max(5, +s.stMin || 5), hi = Math.max(lo, +s.stMax || 1440);
@@ -18964,7 +18981,7 @@ function addStPoolBatch(raw) {
   const s2 = state.settings;
   s2.stMin = Math.max(5, Math.round(per * 0.8));
   s2.stMax = Math.max(s2.stMin, Math.min(1440, Math.round(per * 1.2)));
-  s2.stOn = true; s2.stProb = 100;
+  s2.stOn = true; s2.stProb = 100; s2.stDaily3 = 1;
   window.__stMin = 0; window.__stNeed = 0;
   save();
   const o1 = document.querySelector('[data-out="stMin"]'), o2 = document.querySelector('[data-out="stMax"]');
@@ -23210,6 +23227,27 @@ async function init() {
      if (st.peerShotProb != null && +st.peerShotProb <= 1) st.peerShotProb = 13;
      st.freqSlow = 1; save();
    } } catch (e) {}
+   try {
+     const st = state.settings;
+     if (!st.stDaily3) {
+       /* 他的状态默认开着，一天换 2~3 次（最短 6.4 小时~最长 9.6 小时） */
+       st.stOn = true; st.stProb = 100; st.stMin = 384; st.stMax = 576; st.stDaily3 = 1; save();
+     }
+   } catch (e) {}
+   try {
+     const st = state.settings;
+     if (!String(st.peerStatus || '').trim()) {
+       /* 一开始就给他一个状态，别空着 */
+       let arr = [];
+       try { if (typeof STATUS_PRESETS !== 'undefined') arr = STATUS_PRESETS.reduce((a, x) => a.concat((x && x[1]) || []), []); } catch (e) {}
+       try { if (typeof normStatusPool === 'function') { const pool = normStatusPool().filter(Boolean); if (pool.length) arr = pool; } } catch (e) {}
+       if (!arr.length) arr = ['在忙', '在发呆', '在外面', '刚睡醒', '在听歌'];
+       st.peerStatus = arr[Math.floor(Math.random() * arr.length)] || '在线';
+       st.peerStatusVer = st.peerStatusVer || 1;
+       save();
+       try { renderChatHeader(); } catch (e) {}
+     }
+   } catch (e) {}
    try { const st = state.settings; if (!st.freqMin30) { if (st.momGap != null && +st.momGap > 30) st.momGap = 30; st.freqMin30 = 1; save(); } } catch (e) {}
    try {
      const st = state.settings;
@@ -23590,7 +23628,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u106';
+window.__BUILD = '1233u108';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
