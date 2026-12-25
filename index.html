@@ -21443,6 +21443,12 @@ function cvAutoTalkStart() {
     cvTalkTimer = null;
     if (!call || call.state !== 'active' || call.kind !== 'video') return;
     try {
+      /* 她刚在通话里说过话 → 这次不主动插话，让位给他的回应；她一直沉默才由他主动 */
+      const quiet = +state.settings.cvQuietSec || 20;
+      if (call.lastSay && Date.now() - call.lastSay < quiet * 1000) {
+        cvTalkTimer = setTimeout(tick, 4000);
+        return;
+      }
       if (!state.settings.blockedByPeer) {
         const cards = pickCards(rndInt(1, 2));
         if (cards.length) {
@@ -21472,6 +21478,8 @@ function joinCardsText(list) {
 function cvFirstLine() {
   try {
     if (!call || call.state !== 'active' || call.kind !== 'video') return;
+    /* 她已经开口了，这句就不抢，交给回应逻辑 */
+    if (call.lastSay && Date.now() - call.lastSay < 8000) return;
     if (state.settings.blockedByPeer) return;
     const cards = pickCards(1);
     if (!cards.length) return;
@@ -21523,6 +21531,7 @@ function cvChatSend() {
   save();
   if (curApp === 'chat') { try { renderChat(true); } catch (e) {} }
   try { sfxPlay(); } catch (e) {}
+  try { if (call) call.lastSay = Date.now(); } catch (e) {}
   callReply();
 }
 function callReply() {
@@ -21551,6 +21560,7 @@ function ccSend() {
   const wasSlim = $('#ccPanel').classList.contains('slim');
   state.messages.push({ id: uid(), from: 'me', mid: null, text, t: Date.now(), read: false, quote: null });
   save(); if (!wasSlim) ccRender();
+  try { if (call) call.lastSay = Date.now(); } catch (e) {}
   if (!wasSlim) { /* 通话中保留面板 */ }
   const s = state.settings;
   if (s.blockedByPeer) return;
@@ -23995,7 +24005,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u136';
+window.__BUILD = '1233u138';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
