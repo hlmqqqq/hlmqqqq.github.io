@@ -1355,9 +1355,9 @@ body.dark #dialog,html.dark #dialog{background-image:linear-gradient(rgba(0,0,0,
 .plus-ic{width:58px;height:58px;border-radius:16px;background:var(--surface2);display:grid;place-items:center;color:var(--ink)}
 .plus-ic svg{width:27px;height:27px;fill:currentColor;stroke:none}
 .plus-ic svg.ln{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#msgMenu{position:absolute;inset:0;z-index:85;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.28)}
+#msgMenu{position:absolute;inset:0;z-index:9001;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.28);touch-action:manipulation}
 #msgMenu.on{display:flex}
-.mm-box{width:calc(100% - 40px);max-width:362px;background:rgba(46,46,48,.97);border-radius:14px;padding:12px 4px 8px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px 0;color:#EDEDED;box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
+.mm-box{width:calc(100% - 40px);max-width:362px;background:#2E2E30;isolation:isolate;border-radius:14px;padding:12px 4px 8px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px 0;color:#EDEDED;box-shadow:0 16px 40px -12px rgba(0,0,0,.6)}
 .mm-it{display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px 2px;font-size:.74rem;color:#EDEDED;letter-spacing:.02em}
 .mm-it:active{opacity:.6}
 .mm-it svg{width:23px;height:23px;fill:none;stroke:#EDEDED;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -17207,7 +17207,7 @@ function openMsgMenu(id) {
   $('#mmBox').innerHTML = items.map(it => `<button class="mm-it${it[0] === 'recall' ? ' warn' : ''}${it[0] === 'grade_up' ? ' good' : ''}${it[0] === 'grade_down' ? ' warnt' : ''}" data-mm="${it[0]}"><span>${mmIcon(it[0])}${it[1]}</span></button>`).join('');
   $('#msgMenu').classList.add('on');
 }
-function closeMsgMenu() { $('#msgMenu').classList.remove('on'); mmMsgId = null; }
+function closeMsgMenu() { $('#msgMenu').classList.remove('on'); mmMsgId = null; setTimeout(function () { try { mmSuppress = false; } catch (e) {} }, 40); }
 function doRecallMsg(m) {
   m.recalled = true; m.recallT = Date.now(); save(); renderChat();
   toast(m.from === 'me' ? '你撤回了一条消息' : '已撤回对方的消息');
@@ -17215,9 +17215,20 @@ function doRecallMsg(m) {
 $('#msgMenu').addEventListener('click', e => {
   if (e.target.id === 'msgMenu') { closeMsgMenu(); return; }
   const b = e.target.closest('[data-mm]'); if (!b) return;
+  if (Date.now() - (window.__mmHandledAt || 0) < 900) return;
+  mmRunAction(b.dataset.mm);
+});
+$('#msgMenu').addEventListener('pointerdown', function (e) {
+  const b = e.target && e.target.closest ? e.target.closest('[data-mm]') : null;
+  if (!b) return;
+  window.__mmHandledAt = Date.now();
+  try { e.preventDefault(); } catch (err) {}
+  try { e.stopPropagation(); } catch (err) {}
+  mmRunAction(b.dataset.mm);
+}, { passive: false });
+function mmRunAction(a) {
   const m = state.messages.find(x => x.id === mmMsgId);
   if (!m) { closeMsgMenu(); return; }
-  const a = b.dataset.mm;
   if (a === 'grade_up') { gradeCard(m, true); closeMsgMenu(); return; }
   if (a === 'grade_down') { gradeCard(m, false); closeMsgMenu(); return; }
   if (a === 'copy') { copyText(m.text || (m.kind ? (m.kind === 'redpacket' ? '[红包]' : '[转账]') + ' ' + fmtMoney(m.amount) : '[图片]')); toast('已复制'); }
@@ -17234,7 +17245,7 @@ $('#msgMenu').addEventListener('click', e => {
   else if (a === 'trans') { toast('翻译：' + String(m.text || '').slice(0, 30)); }
   else if (a === 'search') { toast('搜一搜：暂无结果'); }
   closeMsgMenu();
-});
+}
 (function () {
   const box = $('#msgs'); if (!box) return;
   const start = e => {
