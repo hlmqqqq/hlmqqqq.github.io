@@ -3341,6 +3341,14 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
             <div class="rowtop"><span class="lb">最长多久换一次</span><span class="out" data-out="stMax" data-unit="分钟"></span></div>
             <input type="range" min="30" max="1440" step="30" data-bind="stMax">
           </div>
+          <div class="row col" style="gap:8px">
+            <span class="lb">一天换几次（点一下自动设好）</span>
+            <div class="sh-btns" style="margin:0">
+              <button class="btn ghost" data-daily="1">1 次</button>
+              <button class="btn ghost" data-daily="2">2 次</button>
+              <button class="btn ghost" data-daily="3">3 次</button>
+            </div>
+          </div>
           <div class="row"><span class="lb">我给他加的状态</span><span class="out" id="stPoolCnt">0</span></div>
           <div class="row col" style="gap:8px">
             <span class="lb">我给他加的状态（一行一个）</span>
@@ -7854,34 +7862,18 @@ function ckPickFresh(list, memoKey, keep) {
   while (memo.length > keep) memo.shift();
   return v;
 }
-/* 他的在线状态一天只换 2~3 次：按当天生成的切换点决定，不是每次查都乱跳 */
-function ckStatePlanGet() {
-  var s = state.settings, day = new Date().toDateString();
-  if (!s.ckStatePlan || s.ckStatePlan.day !== day || !s.ckStatePlan.pts) {
-    var n = 2 + Math.floor(Math.random() * 2);   /* 2 或 3 次切换 */
-    var pts = [], sts = [], pool = CK_STATES.slice(), first = CK_STATES[Math.floor(Math.random() * CK_STATES.length)];
-    for (var i = 0; i < n; i++) pts.push(Math.floor(60 + Math.random() * 1260));   /* 早 1 点到晚 22 点之间 */
-    pts.sort(function (a, b) { return a - b; });
-    for (var j = 0; j < n; j++) {
-      var k = Math.floor(Math.random() * pool.length);
-      sts.push(pool[k]); pool.splice(k, 1);
-      if (!pool.length) pool = CK_STATES.slice();
-    }
-    s.ckStatePlan = { day: day, pts: pts, sts: sts, first: first };
-    try { save(); } catch (e) {}
-  }
-  return s.ckStatePlan;
-}
-function ckStateNow() {
-  var p = ckStatePlanGet();
-  var mins = new Date().getHours() * 60 + new Date().getMinutes();
-  var cur = p.first;
-  for (var i = 0; i < p.pts.length; i++) if (mins >= p.pts[i]) cur = p.sts[i];
-  return cur;
+/* 查岗里显示的状态，就用「他的状态」里那个当前状态（一天换几次在设置页里定） */
+function ckStatusOf() {
+  var st = state.settings, t = String(st.peerStatus || '').trim();
+  if (!t) t = '在线';
+  var d = '';
+  if (/通话|电话|忙|加班|开会|上班|写|赶/.test(t)) d = 'busy';
+  else if (/睡|休息|离开|下班|躺|发呆/.test(t)) d = 'off';
+  return { t: t, d: d };
 }
 function ckSnapshot() {
   const s = state.settings;
-  const st = ckStateNow();
+  const st = ckStatusOf();
   const bat = 12 + Math.floor(Math.random() * 88);
   const net = Math.random() < 0.7 ? 'Wi-Fi' : '5G';
   const doing = ckPickFresh(CK_DOING, 'ckDoingRecent', 5);
@@ -18965,6 +18957,24 @@ function addStPoolBatch(raw) {
 }
 { const sa = $('#stPoolAdd'); if (sa) sa.addEventListener('click', () => { const i = $('#stPoolInp'); const v = (i && i.value) || ''; if (i) i.value = ''; addStPoolBatch(v); }); }
 { const sl = $('#stPoolList'); if (sl) sl.addEventListener('click', e => { const d = e.target.closest('[data-stdel]'); if (!d) return; const pool = normStatusPool(); pool.splice(+d.dataset.stdel, 1); save(); renderStPool(); }); }
+{ document.addEventListener('click', e => {
+  const b = e.target.closest('[data-daily]'); if (!b) return;
+  const n = Math.max(1, Math.min(3, +b.dataset.daily || 2));
+  const per = Math.round(1440 / n);
+  const s2 = state.settings;
+  s2.stMin = Math.max(5, Math.round(per * 0.8));
+  s2.stMax = Math.max(s2.stMin, Math.min(1440, Math.round(per * 1.2)));
+  s2.stOn = true; s2.stProb = 100;
+  window.__stMin = 0; window.__stNeed = 0;
+  save();
+  const o1 = document.querySelector('[data-out="stMin"]'), o2 = document.querySelector('[data-out="stMax"]');
+  const i1 = document.querySelector('[data-bind="stMin"]'), i2 = document.querySelector('[data-bind="stMax"]');
+  if (i1) i1.value = s2.stMin;
+  if (i2) i2.value = s2.stMax;
+  if (o1) o1.textContent = s2.stMin + ' 分钟';
+  if (o2) o2.textContent = s2.stMax + ' 分钟';
+  toast('设好了：一天大约换 ' + n + ' 次');
+}); }
 $('#fdBack').addEventListener('click', () => {
   /* 他的朋友圈：点返回直接退出，不跳到我的朋友圈；从浏览页点进去的回到浏览页 */
   if (feedPeerCid || feedMode === 'peer') {
@@ -23580,7 +23590,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u105';
+window.__BUILD = '1233u106';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
