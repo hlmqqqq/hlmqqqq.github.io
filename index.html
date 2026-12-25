@@ -15336,11 +15336,14 @@ function dyShrink(file, cb) {
       var img = new Image();
       img.onload = function () {
         try {
-          var w = img.width, h = img.height, m = 760;
+          /* 相册图尽量保清晰：只做轻度缩边，不再压到模糊 */
+          var w = img.width, h = img.height, m = 1600;
           if (w > m) { h = Math.round(h * m / w); w = m; }
           var c = document.createElement('canvas'); c.width = w; c.height = h;
-          c.getContext('2d').drawImage(img, 0, 0, w, h);
-          cb(c.toDataURL('image/jpeg', 0.72));
+          var g = c.getContext('2d');
+          try { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; } catch (e2) {}
+          g.drawImage(img, 0, 0, w, h);
+          cb(c.toDataURL('image/jpeg', 0.9));
         } catch (e) { cb(fr.result); }
       };
       img.onerror = function () { cb(fr.result); };
@@ -15526,7 +15529,13 @@ function dyAutoWrite() {
     if (Math.random() * 100 < 58) { var _q = dySaidLine(); if (_q && body.indexOf(_q) < 0) body = body + '\n\n' + _q; }
     if (Math.random() * 100 < 42) { var _pl = dyPrefLine(); if (_pl && body.indexOf(_pl) < 0) body = body + '\n\n' + _pl; }
     var _imgs = [];
-    if (Math.random() * 100 < 38) { var _pic = dyPhotoPick(); if (_pic) _imgs.push(_pic); }
+    /* 他写日记要带图时，只从「他的收藏」里挑，光图就一张，想放两张会放两张 */
+    if (Math.random() * 100 < 42) {
+      var _pic = dyPhotoPick(); if (_pic) _imgs.push(_pic);
+      if ((state.peerPhotos || []).length > 1 && Math.random() * 100 < 28) {
+        var _p2 = dyPhotoPick(); if (_p2 && _p2 !== _pic) _imgs.push(_p2);
+      }
+    }
     var e = axDiaryAdd(body, titles[Math.floor(Math.random() * titles.length)], _imgs);
     if (!e) return false;
     s.peerDiaryDay = today;
@@ -24070,7 +24079,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u140';
+window.__BUILD = '1233u141';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
