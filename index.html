@@ -3318,7 +3318,21 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
         <h3 class="sec-h">他的日记</h3>
         <div class="card">
           <div class="row"><span class="lb">他会自己写日记</span><button class="sw" data-sw="diaryAutoOn"></button></div>
-          <div class="row"><span class="lb">他写自己的日记；也会翻你的日记、在你那页下面留言；配图只从他收藏里挑</span></div>
+          <div class="row col">
+            <div class="rowtop"><span class="lb">一天最多写几篇</span><span class="out" data-out="peerDiaryMax" data-unit="篇"></span></div>
+            <input type="range" min="1" max="10" step="1" data-bind="peerDiaryMax">
+          </div>
+          <div class="row"><span class="lb">他会翻我的日记</span><button class="sw" data-sw="diaryPeekOn"></button></div>
+          <div class="row col">
+            <div class="rowtop"><span class="lb">他翻我日记的每日概率</span><span class="out" data-out="dyPeekProb" data-unit="%"></span></div>
+            <input type="range" min="0" max="100" step="1" data-bind="dyPeekProb">
+          </div>
+          <div class="row"><span class="lb">他会在我日记下面留言</span><button class="sw" data-sw="dyNoteOn"></button></div>
+          <div class="row col">
+            <div class="rowtop"><span class="lb">留言概率</span><span class="out" data-out="dyNoteProb" data-unit="%"></span></div>
+            <input type="range" min="0" max="100" step="1" data-bind="dyNoteProb">
+          </div>
+          <div class="row"><span class="lb">他写自己的、也会翻你的；配图只从他收藏里挑，没有收藏就只写文字</span></div>
         </div>
       </section>
       <section class="sec">
@@ -4477,7 +4491,7 @@ const DEFAULTS = {
     quoteOn: false, quoteProb: 60,
     letterOn: true, letterProb: 6,
     momOn: true, momProb: 3, momGap: 30, momImgProb: 40, momLikeProb: 72, momCmtProb: 80, momReplyProb: 65, peerPhotos: [],
-    stOn: true, stProb: 100, stMin: 384, stMax: 576, rmOn: true, rmProb: 55, rmMin: 60,
+    diaryAutoOn: true, dyNoteOn: true, diaryPeekOn: true, stOn: true, stProb: 100, stMin: 384, stMax: 576, peerDiaryMax: 10, dyPeekProb: 18, dyNoteProb: 30, rmOn: true, rmProb: 55, rmMin: 60,
     mimicOn: true, mimicProb: 25, peerFavProb: 100, photoFavProb: 100, photoSendProb: 25, bgNudgeProb: 50, letterReplyProb: 85, letterReplyMin: 20, letterSendDelay: 0,
     chainOn: false, chainSeps: '，。！？…～、', composeProb: 20, shareOn: true, shareProb: 40, notifySound: true, svid: [],
     groupOn: false, deletedByMe: false, deletedByPeer: false, peerStar: false, peerMusNextProb: 2, peerMusPauseProb: 2, peerMusModeProb: 1, peerLikeProb: 4, peerUnlikeProb: 3,
@@ -14523,7 +14537,7 @@ function openDyBook(side) {
         if (dyNoNoteOnce) { dyNoNoteOnce = 0; return; }
         if (state.settings.dyNoteOn === false) return;
         if (dyNoteCountToday() >= 2) return;
-        if (Math.random() >= 0.3) return;
+        var _np1 = +state.settings.dyNoteProb; if (Math.random() * 100 >= (isNaN(_np1) ? 30 : _np1)) return;
         var arr = state.diary.mine || [];
         var srt = arr.slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
         var cand = srt.filter(function (x) {
@@ -14606,7 +14620,7 @@ function dyPageHtml(x, i, n) {
     + '<div class="dy-ph"><span class="dy-pd">' + ds + '</span>' + (function () {
       var m = dyMoodFind(x, dySide);
       return m ? '<span class="dy-mch">' + dyMoodSvg(m, 18) + '<em>' + esc(m.name || '') + '</em></span>' : '';
-    })() + (x.auto ? '<span class="dy-auto">他写的</span>' : '')
+    })() + (x.auto ? '<span class="dy-auto">他写的</span>' : '') + (x.peekedByPeer ? '<span class="dy-auto">他翻过这页</span>' : '')
     + '<button class="dy-more" data-dygoto="' + x.id + '" aria-label="编辑这篇">···</button></div>'
     + (x.title ? '<div class="dy-pt">' + esc(x.title) + '</div>' : '')
     + (x.text ? '<div class="dy-b">' + esc(x.text) + '</div>' : '')
@@ -14903,6 +14917,7 @@ function dyJumpToDay(day) {
   } catch (e) { return false; }
 }
 function renderDiary() {
+  try { dyUISync(); } catch (e) {}
   try {
     ensureDiary();
     var arr = state.diary[dySide] || [];
@@ -14995,7 +15010,7 @@ function saveDyEdit() {
     if (dySideEdit === 'mine') {
       setTimeout(function () {
         try {
-          if (Math.random() >= 0.45) return;
+          var _np2 = +state.settings.dyNoteProb; if (Math.random() * 100 >= Math.min(100, (isNaN(_np2) ? 30 : _np2) + 10)) return;
           var got = axDiaryNote(savedId);
           if (got) dyNoteAlert(savedId, got);
         } catch (e) {}
@@ -15211,7 +15226,22 @@ function axDiaryAdd(text, title, imgs) {
   } catch (err) { try { window.__dyErr = String((err && err.stack) || err); } catch (e2) {} return null; }
 }
 /* 他自己会写日记：一天最多一两篇，间隔随机 20~40 小时，只写在他的本子里 */
+/* 日记相关的开关默认都是开的（老数据里没这几个键时补上，避免设置面板显示成关着） */
+function dyUISync() {
+  try {
+    var s = state.settings;
+    if (s.diaryUIV === 1) return;
+    if (s.diaryAutoOn == null) s.diaryAutoOn = true;
+    if (s.dyNoteOn == null) s.dyNoteOn = true;
+    if (s.diaryPeekOn == null) s.diaryPeekOn = true;
+    if (s.peerDiaryMax == null) s.peerDiaryMax = 10;
+    if (s.dyPeekProb == null) s.dyPeekProb = 18;
+    if (s.dyNoteProb == null) s.dyNoteProb = 30;
+    s.diaryUIV = 1; save();
+  } catch (e) {}
+}
 function dyAutoDue() {
+  try { dyUISync(); } catch (e) {}
   try {
     var s = state.settings, next = +s.peerDiaryNext || 0;
     if (!next) {
@@ -15329,7 +15359,7 @@ function dyAutoWrite() {
     if (s.blockedByMe || s.blockedByPeer) return false;
     var today = ymdOf(new Date());
     if (s.peerDiaryDay !== today) { s.peerDiaryDay = today; s.peerDiaryCnt = 0; }
-    if ((+s.peerDiaryCnt || 0) >= 10) {   /* 一天最多十条 */
+    if ((+s.peerDiaryCnt || 0) >= (+s.peerDiaryMax || 10)) {   /* 一天最多几篇，可在设置里改 */
       var nxt = new Date(); nxt.setHours(24, rndInt(5, 70), 0, 0);
       s.peerDiaryNext = nxt.getTime(); save();
       return false;
@@ -15430,12 +15460,17 @@ function axPeerPeekMine() {
     var key = ymdOf(new Date()), c = ensureCal();
     var k = 'peek@' + key;
     if ((c.sent || []).indexOf(k) >= 0) return;
-    if (Math.random() * 100 >= 18) return;
+    var _pp = +s.dyPeekProb; if (Math.random() * 100 >= (isNaN(_pp) ? 18 : _pp)) return;
     c.sent.push(k); if (c.sent.length > 300) c.sent = c.sent.slice(-250);
     save();
     setTimeout(function () {
       try {
         askConfirm('他在翻你的日记', '他站在你的本子前面，等你点头。', '让他看', function () {
+          try {
+            var arrp = state.diary.mine || [];
+            if (arrp.length) { arrp[0].peekedByPeer = Date.now(); save(); }
+            if (curApp === 'diary') renderDiary();
+          } catch (e) {}
           setTimeout(function () { try { pdCareSay(dyPick(AX_LINES.allow)); } catch (e) {} }, rndInt(900, 1800));
         }, false, function () {
           setTimeout(function () { try { pdCareSay(dyPick(AX_LINES.deny)); } catch (e) {} }, rndInt(900, 1800));
@@ -23798,7 +23833,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u123';
+window.__BUILD = '1233u125';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
