@@ -7854,9 +7854,34 @@ function ckPickFresh(list, memoKey, keep) {
   while (memo.length > keep) memo.shift();
   return v;
 }
+/* 他的在线状态一天只换 2~3 次：按当天生成的切换点决定，不是每次查都乱跳 */
+function ckStatePlanGet() {
+  var s = state.settings, day = new Date().toDateString();
+  if (!s.ckStatePlan || s.ckStatePlan.day !== day || !s.ckStatePlan.pts) {
+    var n = 2 + Math.floor(Math.random() * 2);   /* 2 或 3 次切换 */
+    var pts = [], sts = [], pool = CK_STATES.slice(), first = CK_STATES[Math.floor(Math.random() * CK_STATES.length)];
+    for (var i = 0; i < n; i++) pts.push(Math.floor(60 + Math.random() * 1260));   /* 早 1 点到晚 22 点之间 */
+    pts.sort(function (a, b) { return a - b; });
+    for (var j = 0; j < n; j++) {
+      var k = Math.floor(Math.random() * pool.length);
+      sts.push(pool[k]); pool.splice(k, 1);
+      if (!pool.length) pool = CK_STATES.slice();
+    }
+    s.ckStatePlan = { day: day, pts: pts, sts: sts, first: first };
+    try { save(); } catch (e) {}
+  }
+  return s.ckStatePlan;
+}
+function ckStateNow() {
+  var p = ckStatePlanGet();
+  var mins = new Date().getHours() * 60 + new Date().getMinutes();
+  var cur = p.first;
+  for (var i = 0; i < p.pts.length; i++) if (mins >= p.pts[i]) cur = p.sts[i];
+  return cur;
+}
 function ckSnapshot() {
   const s = state.settings;
-  const st = ckPickFresh(CK_STATES, 'ckStateRecent', 3);
+  const st = ckStateNow();
   const bat = 12 + Math.floor(Math.random() * 88);
   const net = Math.random() < 0.7 ? 'Wi-Fi' : '5G';
   const doing = ckPickFresh(CK_DOING, 'ckDoingRecent', 5);
@@ -23555,7 +23580,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u104';
+window.__BUILD = '1233u105';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
