@@ -3315,6 +3315,13 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
         </div>
       </section>
       <section class="sec">
+        <h3 class="sec-h">他的日记</h3>
+        <div class="card">
+          <div class="row"><span class="lb">他会自己写日记</span><button class="sw" data-sw="diaryAutoOn"></button></div>
+          <div class="row"><span class="lb">一天最多一两篇，间隔 20~40 小时随机；只写在他自己的本子里，不公开</span></div>
+        </div>
+      </section>
+      <section class="sec">
         <h3 class="sec-h">他学我讲话</h3>
         <div class="card">
           <div class="row"><span class="lb">他会偷偷学我说话</span><button class="sw" data-sw="mimicOn"></button></div>
@@ -15201,8 +15208,144 @@ function axDiaryAdd(text, title) {
     try { updateBadge(); } catch (err0) {}
     try { if (curApp === 'diary') renderDiary(); } catch (err) {}
     return e;
-  } catch (err) { return null; }
+  } catch (err) { try { window.__dyErr = String((err && err.stack) || err); } catch (e2) {} return null; }
 }
+/* 他自己会写日记：一天最多一两篇，间隔随机 20~40 小时，只写在他的本子里 */
+function dyAutoDue() {
+  try {
+    var s = state.settings, next = +s.peerDiaryNext || 0;
+    if (!next) {
+      next = Date.now() + rndInt(25, 140) * 60000;   /* 头一篇：25 分钟~2 小时多 */
+      s.peerDiaryNext = next; save();
+    }
+    return next;
+  } catch (e) { return Date.now(); }
+}
+function dyAutoAlert(id, quote) {
+  try {
+    if (document.hidden) return;
+    $('#dialog').innerHTML =
+      '<div class="dlg-t" style="padding-bottom:8px">他写了今天的日记</div>' +
+      '<div class="dlg-d">「' + esc(quote) + '」</div>' +
+      '<div class="dlg-b"><button class="btn ghost" data-dlg="no">待会儿</button><button class="btn solid" data-dlg="ok">去看看</button></div>';
+    $('#dialogWrap').classList.add('on');
+    $('#dialog').onclick = function (e) {
+      var b = e.target.closest('[data-dlg]'); if (!b) return;
+      $('#dialogWrap').classList.remove('on');
+      if (b.dataset.dlg !== 'ok') return;
+      try {
+        dyNoNoteOnce = 1;
+        openApp('diary');
+        openDyBook('peer');
+        var bk = $('#dyBook'); if (bk) bk.__target = id;
+        renderDiary();
+      } catch (er) {}
+    };
+  } catch (e) {}
+}
+/* 他日记里会记下我：今天说过的话、爱吃什么讨厌什么 */
+function dyMineToday() {
+  try {
+    var since = Date.now() - 36e5 * 22;
+    var out = [];
+    (state.messages || []).forEach(function (m) {
+      if (!m || m.from !== 'me' || !m.text) return;
+      if (m.kind === 'check' || m.kind === 'ckreq' || m.kind === 'choice') return;
+      if ((+m.t || 0) < since) return;
+      var t = String(m.text).replace(/[\n\r]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (t.length < 4 || t.length > 30) return;
+      if (/^(查岗|测试|123|111)$/.test(t)) return;
+      out.push(t);
+    });
+    return out;
+  } catch (e) { return []; }
+}
+function dyPrefScan() {
+  try {
+    var store = state.diaryPref || (state.diaryPref = []);
+    var re = /我(?:很|特别|超|真的|非常|最)?(喜欢|爱吃|不喜欢|不爱吃|讨厌|怕|害怕|习惯)([^，。！？,.!?\s"“”]{1,10})/;
+    dyMineToday().forEach(function (t) {
+      var m = t.match(re);
+      if (!m) return;
+      var v = String(m[2] || '').trim();
+      if (!v) return;
+      if (/不喜欢|不爱吃|讨厌/.test(m[1]) && v.indexOf('吃') === 0) v = v.slice(1);
+      if (!v) return;
+      if (store.some(function (x) { return x && x.k === m[1] && x.v === v; })) return;
+      store.push({ k: m[1], v: v, t: Date.now() });
+    });
+    if (store.length > 80) store.splice(0, store.length - 60);
+    save();
+    return store;
+  } catch (e) { return []; }
+}
+function dyPrefLine() {
+  try {
+    var store = state.diaryPref || [];
+    if (!store.length) return '';
+    var p = store[Math.floor(Math.random() * store.length)];
+    if (!p || !p.v) return '';
+    var kk = String(p.k || '');
+    var verb = '总能习惯';
+    if (/怕/.test(kk)) verb = '怕';
+    else if (/讨厌|不喜欢|不爱吃/.test(kk)) verb = '不爱吃';
+    else if (/喜欢|爱吃|最爱/.test(kk)) verb = '爱吃';
+    return '她' + verb + p.v + '，我记着。';
+  } catch (e) { return ''; }
+}
+function dySaidLine() {
+  try {
+    var msgs = dyMineToday();
+    if (!msgs.length) return '';
+    var t = msgs[Math.floor(Math.random() * msgs.length)].replace(/["“”]/g, '');
+    if (!t) return '';
+    return '今天她说：' + t.slice(0, 22) + '。';
+  } catch (e) { return ''; }
+}
+function dyAutoWrite() {
+  try {
+    try { ensureDiary(); } catch (er0) {}
+    var s = state.settings;
+    if (s.diaryAutoOn === false) return false;
+    if (s.blockedByMe || s.blockedByPeer) return false;
+    var today = ymdOf(new Date());
+    if (s.peerDiaryDay === today) return false;
+    var line = axPickDiaryLine(axPeerDiaryText());
+    if (!line) line = dyPick((AX_LINES && AX_LINES.keep) || []);
+    if (!line) return false;
+    line = axDiaryDedupe(line);
+    line = String(line || '').trim();
+    if (!line) return false;
+    var dup = (state.diary.peer || []).some(function (x) {
+      var t = String((x && x.text) || '');
+      return t.indexOf(line) >= 0 && (Date.now() - (+x.t || 0)) < 36e5 * 20;
+    });
+    if (dup) return false;
+    var titles = ['今天', '夜里', '记一笔', '写在这', '随便记点', '今天这一天', '留在纸上的'];
+    try { dyPrefScan(); } catch (er) {}
+    var body = line;
+    if (Math.random() * 100 < 58) { var _q = dySaidLine(); if (_q && body.indexOf(_q) < 0) body = body + '\n\n' + _q; }
+    if (Math.random() * 100 < 42) { var _pl = dyPrefLine(); if (_pl && body.indexOf(_pl) < 0) body = body + '\n\n' + _pl; }
+    var e = axDiaryAdd(body, titles[Math.floor(Math.random() * titles.length)]);
+    if (!e) return false;
+    s.peerDiaryDay = today;
+    s.peerDiaryLast = Date.now();
+    s.peerDiaryNext = Date.now() + rndInt(20, 40) * 3600000;   /* 下一篇 20~40 小时后 */
+    save();
+    try { if (curApp === 'diary') renderDiary(); else dyAutoAlert(e.id, line); } catch (er) {}
+    return true;
+  } catch (err) { try { window.__dyErr2 = String((err && err.stack) || err); } catch (e2) {} return false; }
+}
+function dyAutoTick() {
+  try {
+    if (document.hidden) return;
+    var s = state.settings;
+    if (s.diaryAutoOn === false) return;
+    if (Date.now() < dyAutoDue()) return;
+    dyAutoWrite();
+  } catch (e) {}
+}
+if (!window.__dyAutoTimer) window.__dyAutoTimer = setInterval(dyAutoTick, 60000);
 function axMoodSay(text) {
   try {
     var s = state.settings;
@@ -23628,7 +23771,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u108';
+window.__BUILD = '1233u110';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
