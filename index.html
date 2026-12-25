@@ -4707,9 +4707,17 @@ function stkAni(x) {
 }
 function stkSrc(x) {
   if (!x) return '';
-  const src = x.src || x.thumb || '';
+  let src = x.src || '';
+  if (src && src.indexOf('idb:') === 0) {
+    const got = MEDIA_CACHE.get(src);
+    if (got) return animUrl(got);
+    needMedia(src);
+    src = x.thumb || '';        /* 原图还没从库里读出来，先用缩略图垫着，别显示问号 */
+    return src ? animUrl(src) : '';
+  }
+  if (!src) src = x.thumb || '';
   if (!src) return '';
-  return animUrl(mediaSrc(src));
+  return animUrl(src);
 }
 /* 所有能用上的表情：我收藏的单个表情 + 每个合辑（专辑）里的表情，按 src 去重 */
 function allStickerItems() {
@@ -4781,11 +4789,7 @@ function slimState(st) {
   try {
     const shrink = x => {
       if (!x || !x.src) return;
-      if (x.gif) {
-        /* 动图：只有原文件确实进了数据库/内存，才允许只留缩略占位，否则保留原文件（宁可占空间也不能变成静图） */
-        if (x.id && (GIF_MEM.has(x.id) || __gifSaved[x.id])) { if (x.thumb) x.src = ''; }
-        return;
-      }
+      if (x.gif) return;   /* 动图原文件一律留着，不再清空（清空就会变静图或破图） */
       if (x.src.length <= 60000) return;
       if (x.thumb) x.src = x.thumb;
     };
@@ -4933,7 +4937,7 @@ function saveNow() {
   try { snapSave(false); } catch (e) {}
 }
 window.addEventListener('pagehide', () => { if (state) saveNow(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { try { stopRoomMedia(); } catch (e) {} if (state) saveNow(); } });
 
 /* ---------------- 全局运行态 ---------------- */
 let state = null;
@@ -11062,12 +11066,35 @@ function roomSwapVideo(auto) {
   const lines = ['这个我也想接着看', '换吧换吧，我也看腻了那个', '这个好，刚才就刷到过', '行，这条我一直想看'];
   setTimeout(() => { try { roomSay(lines[Math.floor(Math.random() * lines.length)]); } catch (e) {} }, rndInt(1200, 2400));
 }
+function stopRoomMedia() {
+  try {
+    ['#rmStage', '#roomChat', '#msgs'].forEach(function (sel) {
+      var box = document.querySelector(sel); if (!box) return;
+      Array.prototype.forEach.call(box.querySelectorAll('video, audio'), function (v) {
+        try { v.pause(); v.muted = true; v.removeAttribute('src'); try { v.load(); } catch (e) {} } catch (e) {}
+      });
+      /* iframe 播放器：直接摘掉，不然关了房间还在后台放 */
+      Array.prototype.forEach.call(box.querySelectorAll('iframe'), function (f) {
+        try { f.remove(); } catch (e) {}
+      });
+    });
+    var a = document.getElementById('rmAudio'); if (a) { try { a.pause(); a.muted = true; a.removeAttribute('src'); } catch (e) {} }
+  } catch (e) {}
+}
 function closeRoom() {
   try { if (roomState && roomState.kind === 'video') roomProgSave(roomState.item, roomState.pos || 0); } catch (e) {}
   try { clearTimeout(roomState && roomState.reqT); } catch (e) {}
   try { roomState && (roomState.req = null); } catch (e) {}
   try { const rb = $('#rmReqBar'); if (rb) { rb.classList.remove('on'); rb.innerHTML = ''; } } catch (e) {}
-  const st = $('#rmStage'); if (st) { st.style.width = ''; st.style.height = ''; st.dataset.locked = ''; } roomStageKey = ''; roomState = null; try { renderChat(true); } catch (e) {} $('#roomScr').classList.remove('on'); const a = $('#rmAudio'); if (a) { a.pause(); } }
+  const st = $('#rmStage');
+  if (st) { st.style.width = ''; st.style.height = ''; st.dataset.locked = ''; }
+  roomStageKey = '';
+  stopRoomMedia();
+  if (st) { try { st.innerHTML = ''; } catch (e) {} }
+  roomState = null; try { renderChat(true); } catch (e) {}
+  $('#roomScr').classList.remove('on');
+  const a = $('#rmAudio'); if (a) { try { a.pause(); } catch (e) {} }
+}
 let roomStageKey = '';
 function renderRoomStage() { if (!roomState) return; _renderRoomStage(); }
 function renderRoom() {
@@ -24386,7 +24413,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u156';
+window.__BUILD = '1233u157';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
