@@ -16120,7 +16120,7 @@ function sendQuestion(who, text, qid, options) {
       if (st.blockedByPeer || st.blockedByMe) return;
       const picked = pickCards(rndInt(Math.max(1, +st.countMin || 1), Math.max(1, +st.countMax || 1)));
       if (!picked.length) return;
-      const txt = picked.map(c => c.text).join(randSep());
+      const txt = joinCardsText(picked.map(c => c.text));
       state.messages.push({ id: uid(), from: 'peer', mid: null, text: txt, t: Date.now(), read: true, quote: null });
       mm.qState = 'answered'; mm.qAnswer = txt;
       save(); if (curApp === 'chat') renderChat(true);
@@ -21446,7 +21446,7 @@ function cvAutoTalkStart() {
       if (!state.settings.blockedByPeer) {
         const cards = pickCards(rndInt(1, 2));
         if (cards.length) {
-          const txt = cards.map(c => { c.uses = (c.uses || 0) + 1; return c.text; }).join(randSep());
+          const txt = joinCardsText(cards.map(c => { c.uses = (c.uses || 0) + 1; return c.text; }));
           state.messages.push({ id: uid(), from: 'peer', mid: null, text: txt, t: Date.now(), read: true, quote: null });
           save();
           try { cvSubShow(txt); } catch (e) {}
@@ -21459,6 +21459,30 @@ function cvAutoTalkStart() {
     cvTalkTimer = setTimeout(tick, state.settings.cvTalkFast ? 1500 : rndInt(9000, 26000));
   };
   cvTalkTimer = setTimeout(tick, state.settings.cvTalkFast ? 900 : rndInt(6000, 15000));
+}
+function joinCardsText(list) {
+  var out = '';
+  (list || []).forEach(function (t) {
+    t = String(t || '').trim(); if (!t) return;
+    if (!out) { out = t; return; }
+    if (/[。！？!?…～、，,；;：:]$/.test(out)) out += t; else out += randSep() + t;
+  });
+  return out;
+}
+function cvFirstLine() {
+  try {
+    if (!call || call.state !== 'active' || call.kind !== 'video') return;
+    if (state.settings.blockedByPeer) return;
+    const cards = pickCards(1);
+    if (!cards.length) return;
+    const c = cards[0]; c.uses = (c.uses || 0) + 1;
+    state.messages.push({ id: uid(), from: 'peer', mid: null, text: c.text, t: Date.now(), read: true, quote: null });
+    save();
+    try { cvSubShow(c.text); } catch (e) {}
+    try { sfxPlay(); } catch (e) {}
+    try { if ($('#ccPanel').classList.contains('on')) ccRender(); } catch (e) {}
+    if (curApp === 'chat') { try { renderChat(true); } catch (e) {} } else { try { renderCall(); } catch (e) {} }
+  } catch (e) {}
 }
 function toggleCallMini(force) {
   const scr = $('#callScr'); if (!scr || !call) return;
@@ -21512,7 +21536,7 @@ function callReply() {
     const picked = pickCards(n);
     // 通话里他只会说字卡，不发表情、不发 emoji
     if (!picked.length) return;
-    const txt = picked.map(c => { c.uses = (c.uses || 0) + 1; return c.text; }).join(randSep());
+    const txt = joinCardsText(picked.map(c => { c.uses = (c.uses || 0) + 1; return c.text; }));
     state.messages.push({ id: uid(), from: 'peer', mid: null, text: txt, t: Date.now(), read: true, quote: null });
     save();
     try { cvSubShow(txt); } catch (e) {}
@@ -21568,7 +21592,14 @@ function answerCall() {
     renderCall();
   }, 500);
   scheduleCallHang();
-  try { if (call && call.kind === 'video') cvAutoTalkStart(); } catch (e) {}
+  try {
+    if (call && call.kind === 'video') {
+      cvAutoTalkStart();
+      /* 接通的第一句由他开口——他打来是马上说，你打过去他接起来也说一句 */
+      var _d1 = call.dir === 'in' ? rndInt(1200, 2600) : rndInt(1800, 3600);
+      setTimeout(function () { try { cvFirstLine(); } catch (e) {} }, _d1);
+    }
+  } catch (e) {}
   /* 你打过去：按概率他接起来之后很快就挂掉 */
   try {
     if (call && call.dir === 'out') {
@@ -23964,7 +23995,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u134';
+window.__BUILD = '1233u136';
 try {
   var __vt = document.getElementById('wxVerTag');
   if (__vt) __vt.textContent = '安叙 v' + String(window.__BUILD).replace(/^v/, '');
