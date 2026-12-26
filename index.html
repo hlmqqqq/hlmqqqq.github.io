@@ -14914,7 +14914,7 @@ function dyMoodCells(arr, side, size) {
     var mm = map[mk];
     var isToday = (y === now.getFullYear() && m === now.getMonth() && d === now.getDate());
     html += '<div class="dms-cell' + (isToday ? ' td' : '') + '" data-day="' + d + '">'
-      + '<b>' + d + '</b>' + (mm ? dyMoodSvg(mm, size || 26) : '') + '</div>';
+      + '<b>' + d + '</b>' + (mm ? dyMoodSvg(mm, size || 26) : (side === 'mine' ? '<span class="dms-no">＋</span>' : '')) + '</div>';
   });
   return html;
 }
@@ -16128,7 +16128,14 @@ try {
 
 /* ============ 心情：拼造型 / 起名 / 选 / 看 ============ */
 var dyMoodSide = 'mine', dyPickMoodId = null, dyPickMode = 'new', dyEditMoodId = null, dme = null;
-function dyMoodPool(side) { ensureDiary(); return state.diary.moods[side] || (state.diary.moods[side] = []); }
+function dyMoodPool(side) {
+  ensureDiary();
+  var pool = state.diary.moods[side] || (state.diary.moods[side] = []);
+  /* 之前自动补出来的心情脸一律清掉，只保留她自己建/选过的 */
+  var clean = pool.filter(function (m) { return m && !m.autoFace; });
+  if (clean.length !== pool.length) { state.diary.moods[side] = clean; try { save(); } catch (e) {} }
+  return state.diary.moods[side];
+}
 function renderDveMood() {
   try {
     var box = $('#dveMood'); if (!box) return;
@@ -24563,7 +24570,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u167';
+window.__BUILD = '1233u168';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
@@ -25417,6 +25424,7 @@ document.addEventListener('click', function (e) {
 .dms-cell{position:relative;border-radius:9px;background:rgba(0,0,0,.028);padding:4px 0 5px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px}
 [data-theme="dark"] .dms-cell{background:rgba(255,255,255,.05)}
 .dms-cell b{font-size:.6rem;font-weight:400;color:#B4AC9C}
+.dms-no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:1px dashed #D9CFB8;color:#B4AC9C;font-size:.72rem;line-height:1}
 .dms-cell.none{visibility:hidden}
 #careWin{position:absolute;inset:0;z-index:60;display:none;place-items:center;padding:0 26px;background:rgba(26,26,32,.16);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 #careWin.on{display:grid}
