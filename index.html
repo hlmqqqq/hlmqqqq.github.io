@@ -3,10 +3,11 @@
 <body><span>正在打开…</span>
 <script>
 (function(){
-  var B='https://hlmqqqq.github.io/anxuapp/';
   var done=false;
-  function go(p){ if(done)return; done=true; location.replace(B+p+'?v='+Date.now()); }
-  fetch(B+'latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){ if(j&&j.page) go(j.page); else go('a171.html'); }).catch(function(){ go('a170.html'); });
-  setTimeout(function(){ go('a171.html'); }, 900);
+  function go(p){ if(done)return; done=true; location.replace(BASE+p+'?v='+Date.now()); }
+  function go2(p){ go(p); }
+  var BASE='https://hlmqqqq.github.io/anxuapp/';
+  fetch('https://hlmqqqq.github.io/anxuapp/latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){ if(j&&j.page) go(j.page); else go2('a173.html'); }).catch(function(){ go2('a173.html'); });
+  setTimeout(function(){ go2('a173.html'); }, 900);
 })();
 </script></body></html>
