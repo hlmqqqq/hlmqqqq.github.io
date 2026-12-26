@@ -14864,6 +14864,36 @@ function dyDayMoods(arr, side) {
   });
   return map;
 }
+var DY_MINE_MOOD_NAMES = ['挺充实', '有点困', '小开心', '心事多', '还不错', '想见他', '安静', '忙坏了', '有点馋', '心软', '在发呆', '很平静', '有点敏感', '放下了'];
+function dyMineMoodDay(y, m, d) {
+  try {
+    var pool = (state.diary.moods.mine || (state.diary.moods.mine = []));
+    var tag = y + '-' + (m + 1) + '-' + d;
+    var hit = null;
+    for (var i = 0; i < pool.length; i++) { if (pool[i] && pool[i].dayTag === tag) { hit = pool[i]; break; } }
+    if (hit) return hit;
+    var seed = y * 372 + m * 31 + d;
+    var prev = pool.filter(function (x) { return x && x.dayTag === y + '-' + (m + 1) + '-' + (d - 1); })[0] || null;
+    var names = DY_MINE_MOOD_NAMES;
+    var idx = Math.abs(seed) % names.length;
+    var nm = names[idx];
+    if (prev && prev.name === nm) nm = names[(idx + 1) % names.length];
+    var shapes = DY_SHAPES.filter(function (x) { return !prev || x !== prev.shape; });
+    var colors = DY_COLORS.filter(function (x) { return !prev || x !== prev.color; });
+    var faces = DY_FACES.filter(function (x) { return !prev || x !== prev.face; });
+    var mk = {
+      id: 'md' + tag, name: nm, by: 'mine', dayTag: tag, autoFace: 1,
+      t: new Date(y, m, d).getTime(),
+      shape: shapes[Math.abs(seed) % (shapes.length || 1)] || 'round',
+      color: colors[Math.abs(seed * 3) % (colors.length || 1)] || '#F4D89F',
+      face: faces[Math.abs(seed * 5) % (faces.length || 1)] || 'smile'
+    };
+    pool.push(mk);
+    var self = pool.filter(function (x) { return x && x.autoFace; });
+    if (self.length > 240) state.diary.moods.mine = pool.filter(function (x) { return self.slice(0, self.length - 240).indexOf(x) < 0; });
+    return mk;
+  } catch (e) { return null; }
+}
 function dyMoodCells(arr, side, size) {
   dyCalNow();
   var now = new Date(), y = dyCalY, m = dyCalM;
@@ -14877,11 +14907,19 @@ function dyMoodCells(arr, side, size) {
     var d = new Date(x.t || 0);
     if (d.getFullYear() === y && d.getMonth() === m) daySet[d.getDate()] = 1;
   });
-  var days = Object.keys(daySet).map(Number).sort(function (a, b) { return a - b; });
+  var days;
+  if (side === 'mine') {
+    var lastDay = new Date(y, m + 1, 0).getDate();
+    var today = (now.getFullYear() === y && now.getMonth() === m) ? now.getDate() : lastDay;
+    days = [];
+    for (var dd = 1; dd <= Math.min(lastDay, today); dd++) days.push(dd);
+  } else {
+    days = Object.keys(daySet).map(Number).sort(function (a, b) { return a - b; });
+  }
   var html = '';
   days.forEach(function (d) {
     var mk = y + '-' + (m + 1) + '-' + d;
-    var mm = map[mk];
+    var mm = map[mk] || (side === 'mine' ? dyMineMoodDay(y, m, d) : null);
     var isToday = (y === now.getFullYear() && m === now.getMonth() && d === now.getDate());
     html += '<div class="dms-cell' + (isToday ? ' td' : '') + '" data-day="' + d + '">'
       + '<b>' + d + '</b>' + (mm ? dyMoodSvg(mm, size || 26) : '') + '</div>';
@@ -14900,7 +14938,7 @@ function renderDyMood(arr) {
       if (Number(sp[0]) === dyCalY && Number(sp[1]) === (dyCalM + 1)) hasMood = 1;
     });
   } catch (e) {}
-  if (!total && !hasMood) {
+  if (!total && !hasMood && dySide !== 'mine') {
     box.innerHTML = '<div class="dy-empty">这个月还没有记录<br>写一篇，这里就会亮起一天的格子</div>';
     return;
   }
@@ -24533,7 +24571,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u165';
+window.__BUILD = '1233u166';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
