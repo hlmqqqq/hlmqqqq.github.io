@@ -14731,6 +14731,8 @@ function ensureDiary() {
 var dyShelfOpen = 0;
 function openDyShelf() {
   dyShelfOpen = 1;
+  /* 进了日记本就算看过了：红点立刻清掉，不管那两本有没有上锁 */
+  try { state.settings.dySeenPeer = Date.now(); save(); updateBadge(); } catch (e) {}
   var sh = $('#dyShelf'); if (sh) sh.classList.remove('off');
   var ti = document.querySelector('#app-diary .app-title'); if (ti) ti.textContent = '日记本';
   var sw = $('#dySwap'), nw = $('#dyNew');
@@ -14812,6 +14814,7 @@ function dySneakGo() {
   } catch (e) {}
 }
 function openDyBook(side) {
+  try { state.settings.dySeenPeer = Date.now(); save(); updateBadge(); } catch (e) {}
   dySide = side || 'peer'; dySideEdit = dySide; dyShelfOpen = 0;
   if (!(side === 'peer' && dySneak === 1)) { if (dySneakWatch) { clearTimeout(dySneakWatch); dySneakWatch = 0; } dySneak = 0; }
   var sh = $('#dyShelf'); if (sh) sh.classList.add('off');
@@ -24570,7 +24573,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u168';
+window.__BUILD = '1233u169';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
