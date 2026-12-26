@@ -3417,9 +3417,6 @@ html[data-theme="light"] #callScr:not(.vid) .call-btn.cw i{box-shadow:0 2px 10px
         <h3 class="sec-h">他发朋友圈</h3>
         <div class="card">
           <div class="row"><span class="lb">他会自己更新朋友圈</span><button class="sw" data-sw="momOn"></button></div>
-          <div class="row"><span class="lb">他发圈带随机定位（全球任意）</span><button class="sw" data-sw="momLocOn"></button></div>
-          <div class="row"><span class="lb" style="opacity:.72;font-size:.86em">带定位的概率</span><span class="out" data-out="momLocProb" data-unit="%"></span></div>
-          <input type="range" min="0" max="100" step="1" data-bind="momLocProb">
           <div class="row col">
             <div class="rowtop"><span class="lb">更新概率</span><span class="out" data-out="momProb" data-unit="%"></span></div>
             <input type="range" min="0" max="100" step="1" data-bind="momProb">
@@ -4518,7 +4515,7 @@ const DEFAULTS = {
     noReplyOn: false, noReplyProb: 30,
     quoteOn: false, quoteProb: 60,
     letterOn: true, letterProb: 6,
-    momOn: true, momLocOn: true, momLocProb: 35, momProb: 3, momGap: 30, momImgProb: 40, momLikeProb: 72, momCmtProb: 80, momReplyProb: 65, peerPhotos: [],
+    momOn: true, momProb: 3, momGap: 30, momImgProb: 40, momLikeProb: 72, momCmtProb: 80, momReplyProb: 65, peerPhotos: [],
     diaryAutoOn: true, dyNoteOn: true, diaryPeekOn: true, stOn: true, stProb: 100, stMin: 384, stMax: 576, peerDiaryMax: 10, dyPeekProb: 18, dyNoteProb: 30, dyGrantProb: 65, dyCatchProb: 50, rmOn: true, rmProb: 55, rmMin: 60,
     mimicOn: true, mimicProb: 25, peerFavProb: 100, photoFavProb: 100, photoSendProb: 25, bgNudgeProb: 50, letterReplyProb: 85, letterReplyMin: 20, letterSendDelay: 0,
     chainOn: false, chainSeps: '，。！？…～、', composeProb: 20, shareOn: true, shareProb: 40, notifySound: true, svid: [],
@@ -5202,7 +5199,7 @@ function applyLook() {
 }
 
 /* ---------------- 设置读写 ---------------- */
-const LIMITS = { delayMin: [0, 120], delayMax: [0, 120], countMin: [1, 5], countMax: [1, 5], proactiveMin: [1, 240], proactiveMax: [1, 240], callMin: [5, 240], patProb: [0, 100], patBackProb: [0, 100], rmProb: [0, 100], rmMin: [10, 240], stMin: [1, 1440], stMax: [1, 1440], lockProb: [0, 100], lockIgnoreProb: [0, 100], payProb: [0, 100], cardProb: [0, 100], callProb: [0, 100], hangMin: [1, 240], hangMax: [1, 240], hangProb: [0, 100], dialHangProb: [0, 100], roomReqSec: [5, 120], roomAgreeProb: [0, 100], videoProb: [0, 100], answerProb: [0, 100], checkProb: [0, 100], checkShotProb: [0, 100], forceProb: [0, 100], keepLockProb: [0, 100], angryProb: [0, 100], ckIgnoreProb: [0, 100], applyMin: [1, 180], applyMax: [1, 60], applyProb: [0, 100], applyTimes: [0, 9], peerDelMeProb: [0, 100], invVidProb: [0, 100], invMusProb: [0, 100], patReplyProb: [0, 100], emoProb: [0, 100], stkProb: [0, 100], momProb: [0, 100], momLocProb: [0, 100], momImgProb: [0, 100], momGap: [0, 1440], momLikeProb: [0, 100], momCmtProb: [0, 100], momReplyProb: [0, 100] };
+const LIMITS = { delayMin: [0, 120], delayMax: [0, 120], countMin: [1, 5], countMax: [1, 5], proactiveMin: [1, 240], proactiveMax: [1, 240], callMin: [5, 240], patProb: [0, 100], patBackProb: [0, 100], rmProb: [0, 100], rmMin: [10, 240], stMin: [1, 1440], stMax: [1, 1440], lockProb: [0, 100], lockIgnoreProb: [0, 100], payProb: [0, 100], cardProb: [0, 100], callProb: [0, 100], hangMin: [1, 240], hangMax: [1, 240], hangProb: [0, 100], dialHangProb: [0, 100], roomReqSec: [5, 120], roomAgreeProb: [0, 100], videoProb: [0, 100], answerProb: [0, 100], checkProb: [0, 100], checkShotProb: [0, 100], forceProb: [0, 100], keepLockProb: [0, 100], angryProb: [0, 100], ckIgnoreProb: [0, 100], applyMin: [1, 180], applyMax: [1, 60], applyProb: [0, 100], applyTimes: [0, 9], peerDelMeProb: [0, 100], invVidProb: [0, 100], invMusProb: [0, 100], patReplyProb: [0, 100], emoProb: [0, 100], stkProb: [0, 100], momProb: [0, 100], momImgProb: [0, 100], momGap: [0, 1440], momLikeProb: [0, 100], momCmtProb: [0, 100], momReplyProb: [0, 100] };
 function getVal(k) { return state.settings[k]; }
 function setSetting(key, val) {
   const s = state.settings;
@@ -18805,35 +18802,10 @@ function moPostToday() {
 }
 function moCapLeft() { return Math.max(0, 5 - moPostToday()); }
 /* 所有「不是我自己发」的朋友圈统一走这里：当天满 5 条就不再进（生日/纪念日/过年这类节日帖不受限） */
-function axMomLoc() {
-  try {
-    /* 他发朋友圈的定位：全球任意地方，跟你的真实位置无关 */
-    if (Math.random() < 0.68 && typeof CK_WORLD !== 'undefined' && CK_WORLD.length) {
-      var w = CK_WORLD[rndInt(0, CK_WORLD.length - 1)];
-      return w && w[0] ? w[0] : '';
-    }
-    if (typeof CK_CN !== 'undefined' && CK_CN.length) return CK_CN[rndInt(0, CK_CN.length - 1)];
-    if (typeof CK_WORLD !== 'undefined' && CK_WORLD.length) return CK_WORLD[0][0];
-  } catch (e) {}
-  return '';
-}
 function moAdd(p) {
   try {
     if (!p) return false;
     if (!p.mine && !p.occ && moCapLeft() <= 0) return false;
-    /* 他发的朋友圈按概率带一个全球随机定位（面板可关） */
-    try {
-      if (!p.mine && !p.loc) {
-        var _s = state.settings || {};
-        if (_s.momLocOn !== false) {
-          var _lp = +_s.momLocProb; if (isNaN(_lp)) _lp = 35;
-          if (Math.random() * 100 < _lp) {
-            var _lc = axMomLoc();
-            if (_lc) p.loc = { title: _lc };
-          }
-        }
-      }
-    } catch (e) {}
     state.moments = state.moments || [];
     state.moments.push(p);
     return true;
@@ -20334,7 +20306,7 @@ function renderMoments() {
   const groups = moDayGroups(timeline);
   body.innerHTML = pinHtml + (groups.length ? groups.map(g => `<div class="fd-day">${moDateCol(g.t)}<div class="fd-dcol">${g.items.map(p => {
     const nc = (p.comments || []).length;
-    return `<div class="mo-post noava" data-mo="${p.id}"><div class="mo-main">${p.text ? `<div class="mo-tx">${moAtHtml(p.text)}</div>` : ''}${p.loc && p.loc.title ? `<div class="fd-loc"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.7"><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.8 12 21 12 21z"/><circle cx="12" cy="10" r="2.2"/></svg>${esc(p.loc.title)}</div>` : ''}${songCardHtml(p.song)}${moImgs(p.imgs)}<div class="mo-ft"><span>${moDate(p.t)}${p.liked ? ' <span class="mo-like">❤</span>' : ''}${nc ? ' · 💬 ' + nc : ''}</span><span class="mo-op">··</span></div></div></div>`;
+    return `<div class="mo-post noava" data-mo="${p.id}"><div class="mo-main">${p.text ? `<div class="mo-tx">${moAtHtml(p.text)}</div>` : ''}${songCardHtml(p.song)}${moImgs(p.imgs)}<div class="mo-ft"><span>${moDate(p.t)}${p.liked ? ' <span class="mo-like">❤</span>' : ''}${nc ? ' · 💬 ' + nc : ''}</span><span class="mo-op">··</span></div></div></div>`;
   }).join('')}</div></div>`).join('') : `<div class="mo-empty">还没有其他动态</div>`);
 }
 /* 朋友圈详情：点赞 / 评论 */
@@ -20626,7 +20598,7 @@ function renderMoDetail() {
   mdReplyTo = null;
   body.innerHTML = `<div class="md-post"><div class="mo-ava">${av}</div><div class="mo-main">
       <div class="mo-nm">${esc(nm)}</div>
-      <div class="mo-tx">${moAtHtml(p.text)}</div>${p.loc && p.loc.title ? `<div class="fd-loc"><svg viewBox="0 0 24 24" style="width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.7"><path d="M12 21s6.5-6.2 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.8 12 21 12 21z"/><circle cx="12" cy="10" r="2.2"/></svg>${esc(p.loc.title)}</div>` : ''}${songCardHtml(p.song)}${moImgs(p.imgs)}
+      <div class="mo-tx">${moAtHtml(p.text)}</div>${songCardHtml(p.song)}${moImgs(p.imgs)}
       <div class="md-ft"><span>${moDate(p.t)}</span><span class="md-opwrap"><button class="mo-op" id="mdOp">··</button>
         <span class="md-pop" id="mdPop"><button data-md="like" class="${p.liked ? 'liked' : ''}"><svg viewBox="0 0 24 24" fill="${p.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>${p.liked ? '取消赞' : '赞'}</button><button data-md="cmt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20 12.2c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.43L5 20l1.1-3.3C4.8 15.5 4 13.95 4 12.2 4 8.6 7.6 5.7 12 5.7s8 2.9 8 6.5Z"/></svg>评论</button><button data-md="pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9 4h6M12 4v7l4 5H8l4-5V4M12 16v4"/></svg>${p.pin ? '取消置顶' : '置顶'}</button>${(p.imgs && p.imgs.length) ? '<button data-md="img"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" style="width:15px;height:15px"><rect x="4" y="5.4" width="16" height="13.2" rx="1.6"/><path d="M4 15l4.6-4.2 4 3.6 3-2.6 4.4 3.8"/></svg>换图</button>' : ''}${p.mine ? `<button data-md="priv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">${p.priv ? '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4a12 12 0 0 0 0 16"/>' : '<rect x="5.2" y="10.4" width="13.6" height="8.4" rx="1.4"/><path d="M8.4 10.4V7.8a3.6 3.6 0 0 1 7.2 0v2.6"/>'}</svg>${p.priv ? '设为公开' : '设为私密'}</button>` : ''}</span></span></div>
       ${p.liked ? `<div class="md-likes"><span>❤</span><span>${esc(meNm)}</span></div>` : ''}
@@ -24561,7 +24533,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u164';
+window.__BUILD = '1233u165';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
