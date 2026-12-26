@@ -6,7 +6,7 @@
   var B='https://hlmqqqq.github.io/anxuapp/';
   var done=false;
   function go(p){ if(done)return; done=true; location.replace(B+p+'?v='+Date.now()); }
-  fetch(B+'latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){ if(j&&j.page) go(j.page); else go('a170.html'); }).catch(function(){ go('a170.html'); });
-  setTimeout(function(){ go('a170.html'); }, 900);
+  fetch(B+'latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){ if(j&&j.page) go(j.page); else go('a171.html'); }).catch(function(){ go('a170.html'); });
+  setTimeout(function(){ go('a171.html'); }, 900);
 })();
 </script></body></html>
