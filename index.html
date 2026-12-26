@@ -7,7 +7,7 @@
   function go(p){ if(done)return; done=true; location.replace(BASE+p+'?v='+Date.now()); }
   function go2(p){ go(p); }
   var BASE='https://hlmqqqq.github.io/anxuapp/';
-  fetch('https://hlmqqqq.github.io/anxuapp/latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){ if(j&&j.page) go(j.page); else go2('a174.html'); }).catch(function(){ go2('a174.html'); });
-  setTimeout(function(){ go2('a174.html'); }, 900);
+  fetch('https://hlmqqqq.github.io/anxuapp/latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){ if(j&&j.page) go(j.page); else go2('a176.html'); }).catch(function(){ go2('a176.html'); });
+  setTimeout(function(){ go2('a176.html'); }, 900);
 })();
 </script></body></html>
