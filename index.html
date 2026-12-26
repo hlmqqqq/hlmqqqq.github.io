@@ -14907,19 +14907,11 @@ function dyMoodCells(arr, side, size) {
     var d = new Date(x.t || 0);
     if (d.getFullYear() === y && d.getMonth() === m) daySet[d.getDate()] = 1;
   });
-  var days;
-  if (side === 'mine') {
-    var lastDay = new Date(y, m + 1, 0).getDate();
-    var today = (now.getFullYear() === y && now.getMonth() === m) ? now.getDate() : lastDay;
-    days = [];
-    for (var dd = 1; dd <= Math.min(lastDay, today); dd++) days.push(dd);
-  } else {
-    days = Object.keys(daySet).map(Number).sort(function (a, b) { return a - b; });
-  }
+  var days = Object.keys(daySet).map(Number).sort(function (a, b) { return a - b; });
   var html = '';
   days.forEach(function (d) {
     var mk = y + '-' + (m + 1) + '-' + d;
-    var mm = map[mk] || (side === 'mine' ? dyMineMoodDay(y, m, d) : null);
+    var mm = map[mk];
     var isToday = (y === now.getFullYear() && m === now.getMonth() && d === now.getDate());
     html += '<div class="dms-cell' + (isToday ? ' td' : '') + '" data-day="' + d + '">'
       + '<b>' + d + '</b>' + (mm ? dyMoodSvg(mm, size || 26) : '') + '</div>';
@@ -14938,7 +14930,7 @@ function renderDyMood(arr) {
       if (Number(sp[0]) === dyCalY && Number(sp[1]) === (dyCalM + 1)) hasMood = 1;
     });
   } catch (e) {}
-  if (!total && !hasMood && dySide !== 'mine') {
+  if (!total && !hasMood) {
     box.innerHTML = '<div class="dy-empty">这个月还没有记录<br>写一篇，这里就会亮起一天的格子</div>';
     return;
   }
@@ -24571,7 +24563,7 @@ document.addEventListener('click', e => {
 
 <script>
 /* ---- 自动取最新版本：页面被缓存成旧版时，自动带随机参数重取一次 ---- */
-window.__BUILD = '1233u166';
+window.__BUILD = '1233u167';
 
 /* ===== 自动更新：读到线上版本号，比本地新就自动切到新版本页（同域，数据不丢） ===== */
 (function () {
