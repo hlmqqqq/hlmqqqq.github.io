@@ -7,10 +7,11 @@
   function go(p){ if(done)return; done=true; location.replace(BASE+p+'?v='+Date.now()); }
   function go2(p){ go(p); }
   var BASE='https://hlmqqqq.github.io/anxuapp/';
+  var B=BASE;
   var tried=0;
   function pull(){
     tried++;
-    fetch(B+'latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){
+    fetch(BASE+'latest.json?t='+Date.now()).then(function(r){return r.json()}).then(function(j){
       if(j&&j.page) go(j.page); else if(tried<3) setTimeout(pull,600);
     }).catch(function(){ if(tried<3) setTimeout(pull,700); });
   }
